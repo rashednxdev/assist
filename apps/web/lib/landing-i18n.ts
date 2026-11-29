@@ -12,14 +12,14 @@ export function landingCopy(locale: LandingLocale): LandingCopy {
 }
 
 export function readLandingLocale(): LandingLocale {
-  if (typeof window === 'undefined') return 'en';
+  if (typeof window === 'undefined') return 'bn';
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
     if (saved === 'en' || saved === 'bn') return saved;
   } catch {
     /* ignore */
   }
-  return 'en';
+  return 'bn';
 }
 
 export function writeLandingLocale(locale: LandingLocale): void {

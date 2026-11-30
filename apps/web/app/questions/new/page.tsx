@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ArrowLeft, Plus, Upload } from 'lucide-react';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { fetchMe } from '@/lib/auth';
+import { canManageQuestions } from '@/lib/capabilities';
 import { questionDetailToForm } from '@/lib/question-detail-form';
 import {
   buildPresetBookLink,
@@ -74,8 +75,7 @@ export default function NewQuestionPage() {
   useEffect(() => {
     fetchMe()
       .then((res) => {
-        const admin =
-          res.data.is_super_admin || res.data.user_type === 'system_admin' || res.data.user_type === 'admin';
+        const admin = canManageQuestions(res.data);
         setAllowed(admin);
         if (!admin) {
           router.replace('/questions');

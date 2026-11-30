@@ -118,6 +118,18 @@ export function hasModuleCreate(grants: ModuleAccessGrant[], moduleCode: string)
   return g?.can_create === true || g?.can_update === true;
 }
 
+type QuestionsUser = Pick<MeUser, 'is_super_admin' | 'user_type' | 'module_access'> | null;
+
+/** Admins, or users an admin allowed onto the Questions page (QUESTIONS grant with create/update). */
+export function canManageQuestions(user: QuestionsUser): boolean {
+  return isPlatformAdmin(user) || (!!user && hasModuleCreate(user.module_access ?? [], 'QUESTIONS'));
+}
+
+/** Trash / restore / permanent delete: admins, or a QUESTIONS grant with delete. */
+export function canDeleteQuestions(user: QuestionsUser): boolean {
+  return isPlatformAdmin(user) || grantFor(user?.module_access ?? [], 'QUESTIONS')?.can_delete === true;
+}
+
 export function hasOfficeModuleRead(grants: ModuleAccessGrant[]): boolean {
   return grants.some(
     (g) => g.can_read && OFFICE_MODULE_CODES.includes(g.module_code as OfficeModuleCode),

@@ -11,7 +11,7 @@ import {
   confirmBatchRestore,
 } from '@/lib/confirm-action';
 import { fetchMe } from '@/lib/auth';
-import { isPlatformAdmin } from '@/lib/capabilities';
+import { canDeleteQuestions } from '@/lib/capabilities';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -126,7 +126,7 @@ export default function QuestionsTrashPage() {
   useEffect(() => {
     fetchMe()
       .then((res) => {
-        const admin = isPlatformAdmin(res.data);
+        const admin = canDeleteQuestions(res.data);
         setIsAdmin(admin);
         if (admin) load();
         else setLoading(false);
@@ -249,7 +249,7 @@ export default function QuestionsTrashPage() {
   }
 
   if (!isAdmin) {
-    return <Alert variant="error">Only admins can manage the question trash.</Alert>;
+    return <Alert variant="error">You need Questions delete access to manage the question trash.</Alert>;
   }
 
   return (

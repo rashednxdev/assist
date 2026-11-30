@@ -8,6 +8,7 @@ import { apiFetch, ApiError } from '@/lib/api-client';
 import { ReviewStatusActions, ReviewStatusBadge, type ReviewStatus } from '@/components/questions/review-status';
 import { confirmDelete } from '@/lib/confirm-action';
 import { fetchMe } from '@/lib/auth';
+import { canDeleteQuestions, canManageQuestions } from '@/lib/capabilities';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -99,7 +100,9 @@ export default function QuestionDetailPage() {
   const [question, setQuestion] = useState<QuestionDetail | null>(null);
   const [types, setTypes] = useState<QuestionType[]>([]);
   const [loading, setLoading] = useState(true);
+  /** Admin, or a user an admin allowed onto the Questions page. */
   const [isAdmin, setIsAdmin] = useState(false);
+  const [canDelete, setCanDelete] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [form, setForm] = useState<QuestionFormValues>(emptyQuestionForm);
   const [busy, setBusy] = useState(false);
@@ -124,9 +127,8 @@ export default function QuestionDetailPage() {
     ]).finally(() => setLoading(false));
     fetchMe()
       .then((res) => {
-        setIsAdmin(
-          res.data.is_super_admin || res.data.user_type === 'system_admin' || res.data.user_type === 'admin',
-        );
+        setIsAdmin(canManageQuestions(res.data));
+        setCanDelete(canDeleteQuestions(res.data));
       })
       .catch(() => {});
   }, [reload]);
@@ -240,10 +242,12 @@ export default function QuestionDetailPage() {
                   onPublish={() => transitionReviewStatus('publish')}
                   onUnpublish={() => transitionReviewStatus('unpublish')}
                 />
-                <Button size="sm" variant="outline" onClick={handleDelete} disabled={busy}>
-                  <Trash2 className="h-4 w-4" />
-                  Move to trash
-                </Button>
+                {canDelete ? (
+                  <Button size="sm" variant="outline" onClick={handleDelete} disabled={busy}>
+                    <Trash2 className="h-4 w-4" />
+                    Move to trash
+                  </Button>
+                ) : null}
               </>
             )}
           </div>

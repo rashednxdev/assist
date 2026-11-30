@@ -18,7 +18,7 @@ import {
   confirmBatchSubmitForPublish,
 } from '@/lib/confirm-action';
 import { fetchMe } from '@/lib/auth';
-import { isPlatformAdmin } from '@/lib/capabilities';
+import { canDeleteQuestions, canManageQuestions } from '@/lib/capabilities';
 import { RowActions } from '@/components/shared/row-actions';
 import { QuestionEditModal } from '@/components/questions/question-edit-modal';
 import { CsvBatchImport } from '@/components/questions/csv-batch-import';
@@ -119,7 +119,9 @@ export default function QuestionsPage() {
   const [items, setItems] = useState<QuestionItem[]>([]);
   const [types, setTypes] = useState<QuestionType[]>([]);
   const [loading, setLoading] = useState(true);
+  /** Admin, or a user an admin allowed onto this page — same management view. */
   const [isAdmin, setIsAdmin] = useState(false);
+  const [canDelete, setCanDelete] = useState(false);
   const [meReady, setMeReady] = useState(false);
   const [q, setQ] = useState('');
   const [difficulty, setDifficulty] = useState('');
@@ -195,7 +197,10 @@ export default function QuestionsPage() {
   useEffect(() => {
     loadTypes();
     fetchMe()
-      .then((res) => setIsAdmin(isPlatformAdmin(res.data)))
+      .then((res) => {
+        setIsAdmin(canManageQuestions(res.data));
+        setCanDelete(canDeleteQuestions(res.data));
+      })
       .catch(() => {})
       .finally(() => setMeReady(true));
   }, []);
@@ -595,12 +600,14 @@ export default function QuestionsPage() {
         action={
           isAdmin ? (
             <div className="flex flex-wrap gap-2">
-              <Button asChild size="sm" variant="outline">
-                <Link href="/questions/trash">
-                  <Trash2 className="h-4 w-4" />
-                  Trash
-                </Link>
-              </Button>
+              {canDelete ? (
+                <Button asChild size="sm" variant="outline">
+                  <Link href="/questions/trash">
+                    <Trash2 className="h-4 w-4" />
+                    Trash
+                  </Link>
+                </Button>
+              ) : null}
               <Button asChild size="sm">
                 <Link href="/questions/new">
                   <Plus className="h-4 w-4" />
@@ -694,7 +701,7 @@ export default function QuestionsPage() {
                     <div className="flex flex-col items-end gap-1">
                       <RowActions
                         onEdit={() => startEditType(t)}
-                        onDelete={t.question_count === 0 ? () => removeQuestionType(t) : undefined}
+                        onDelete={canDelete && t.question_count === 0 ? () => removeQuestionType(t) : undefined}
                         busy={typeBusy}
                       />
                       {t.question_count > 0 && (
@@ -952,17 +959,19 @@ export default function QuestionsPage() {
                 <EyeOff className="h-4 w-4" />
                 Unpublish selected ({selectedIds.length})
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="text-red-600 hover:bg-red-50 hover:text-red-700"
-                disabled={selectedIds.length === 0 || batchBusy}
-                onClick={() => void batchMoveToTrash()}
-              >
-                <Trash2 className="h-4 w-4" />
-                Trash selected ({selectedIds.length})
-              </Button>
+              {canDelete ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                  disabled={selectedIds.length === 0 || batchBusy}
+                  onClick={() => void batchMoveToTrash()}
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Trash selected ({selectedIds.length})
+                </Button>
+              ) : null}
               <select
                 className="h-9 max-w-[240px] rounded-md border border-input bg-background px-2 text-sm"
                 value={batchSubjectId}
@@ -1148,17 +1157,19 @@ export default function QuestionsPage() {
                           onPublish={(e) => transitionReviewStatus(item, 'publish', e)}
                           onUnpublish={(e) => transitionReviewStatus(item, 'unpublish', e)}
                         />
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="shrink-0 text-red-600 hover:bg-red-50 hover:text-red-700"
-                          disabled={trashingId === item.id || batchBusy}
-                          onClick={(e) => void moveToTrash(item, e)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                          Trash
-                        </Button>
+                        {canDelete ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="shrink-0 text-red-600 hover:bg-red-50 hover:text-red-700"
+                            disabled={trashingId === item.id || batchBusy}
+                            onClick={(e) => void moveToTrash(item, e)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                            Trash
+                          </Button>
+                        ) : null}
                       </div>
                     )}
                   </div>

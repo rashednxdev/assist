@@ -1,6 +1,5 @@
 import { Router, type Response, type NextFunction, type RequestHandler } from 'express';
 import { authenticate, type AuthRequest } from '../../middleware/auth.js';
-import { requireAdmin } from '../../middleware/requireAdmin.js';
 import {
   requireModuleAccess,
   assertPaidIfNeeded,
@@ -9,6 +8,7 @@ import {
 } from '../../middleware/requireModuleAccess.js';
 import { hasPackageAccess } from '../billing/entitlements.service.js';
 import { requireModulePermission } from '../../middleware/requireModulePermission.js';
+import { orQuestionManager, requireQuestionManager } from '../../middleware/requireQuestionManager.js';
 import { asyncHandler } from '../../shared/asyncHandler.js';
 import { forbidden, unauthorized } from '../../shared/errors/AppError.js';
 import { hasModulePermission } from '../users/module-access.service.js';
@@ -65,12 +65,27 @@ export const questionsRouter = Router();
 
 questionsRouter.use(authenticate);
 
-const canBrowseQuestions = requireModulePermission([
-  { moduleCode: 'QUESTIONS', permission: 'can_read' },
-  { moduleCode: 'QUESTION_EDIT', permission: 'can_read' },
-]);
-const canEditQuestions = requireModulePermission([{ moduleCode: 'QUESTION_EDIT', permission: 'can_update' }]);
-const canTrashQuestions = requireModulePermission([{ moduleCode: 'QUESTION_EDIT', permission: 'can_delete' }]);
+/**
+ * Users an admin allowed onto the web Questions page (QUESTIONS grant with create/update) manage
+ * questions like an admin; trash / restore / permanent delete also need the grant's delete box.
+ * The mobile Question Update grants (QUESTION_EDIT) keep their own access as the fallback.
+ */
+const manageQuestions = requireQuestionManager(['can_create', 'can_update', 'can_publish']);
+const deleteQuestions = requireQuestionManager(['can_delete']);
+const canBrowseQuestions = orQuestionManager(
+  requireModulePermission([
+    { moduleCode: 'QUESTIONS', permission: 'can_read' },
+    { moduleCode: 'QUESTION_EDIT', permission: 'can_read' },
+  ]),
+);
+const canEditQuestions = requireQuestionManager(
+  ['can_create', 'can_update', 'can_publish'],
+  requireModulePermission([{ moduleCode: 'QUESTION_EDIT', permission: 'can_update' }]),
+);
+const canTrashQuestions = requireQuestionManager(
+  ['can_delete'],
+  requireModulePermission([{ moduleCode: 'QUESTION_EDIT', permission: 'can_delete' }]),
+);
 const canDownloadAnswerPdf = requireModuleAccess('ANSWER_PDF');
 
 function isAdminUser(user: AuthRequest['user']): boolean {
@@ -152,65 +167,65 @@ const canReadQuestionDetail: RequestHandler = async (
   }
 };
 questionsRouter.get('/types', canBrowseQuestions, asyncHandler(listQuestionTypesHandler));
-questionsRouter.post('/types', requireAdmin, asyncHandler(createQuestionTypeHandler));
-questionsRouter.patch('/types/:id', requireAdmin, asyncHandler(updateQuestionTypeHandler));
-questionsRouter.delete('/types/:id', requireAdmin, asyncHandler(deleteQuestionTypeHandler));
+questionsRouter.post('/types', manageQuestions, asyncHandler(createQuestionTypeHandler));
+questionsRouter.patch('/types/:id', manageQuestions, asyncHandler(updateQuestionTypeHandler));
+questionsRouter.delete('/types/:id', deleteQuestions, asyncHandler(deleteQuestionTypeHandler));
 
 questionsRouter.get('/', canBrowseQuestions, asyncHandler(listQuestionsHandler));
-questionsRouter.get('/trashed', requireAdmin, asyncHandler(listTrashedQuestionsHandler));
+questionsRouter.get('/trashed', deleteQuestions, asyncHandler(listTrashedQuestionsHandler));
 questionsRouter.get('/subject-catalog', canBrowseQuestions, asyncHandler(listQuestionSubjectCatalogHandler));
 questionsRouter.get('/book-catalog', canBrowseQuestions, asyncHandler(listQuestionBookCatalogHandler));
 questionsRouter.get('/marathon-review', requireModuleAccess('QUESTIONS'), asyncHandler(listMarathonReviewHandler));
 questionsRouter.get('/sync', requireModuleAccess('QUESTIONS'), asyncHandler(questionsSyncHandler));
-questionsRouter.get('/similar', requireModuleAccess('QUESTIONS'), asyncHandler(similarQuestionsHandler));
+questionsRouter.get('/similar', orQuestionManager(requireModuleAccess('QUESTIONS')), asyncHandler(similarQuestionsHandler));
 questionsRouter.get('/link-search', canBrowseQuestions, asyncHandler(linkQuestionSearchHandler));
 questionsRouter.post('/answer-pdf', canDownloadAnswerPdf, asyncHandler(exportAnswerPdfHandler));
-questionsRouter.get('/:id', canReadQuestionDetail, asyncHandler(getQuestionHandler));
+questionsRouter.get('/:id', orQuestionManager(canReadQuestionDetail), asyncHandler(getQuestionHandler));
 questionsRouter.get('/:id/answer-pdf', canDownloadAnswerPdf, asyncHandler(exportSingleAnswerPdfHandler));
 
-questionsRouter.post('/batch-import', requireAdmin, asyncHandler(batchImportMcqHandler));
+questionsRouter.post('/batch-import', manageQuestions, asyncHandler(batchImportMcqHandler));
 questionsRouter.post(
   '/batch-import-descriptive',
-  requireAdmin,
+  manageQuestions,
   asyncHandler(batchImportDescriptiveHandler),
 );
 questionsRouter.post(
   '/batch-import-differences',
-  requireAdmin,
+  manageQuestions,
   asyncHandler(batchImportDifferencesHandler),
 );
-questionsRouter.post('/batch-trash', requireAdmin, asyncHandler(batchTrashQuestionsHandler));
-questionsRouter.post('/batch-restore', requireAdmin, asyncHandler(batchRestoreQuestionsHandler));
+questionsRouter.post('/batch-trash', deleteQuestions, asyncHandler(batchTrashQuestionsHandler));
+questionsRouter.post('/batch-restore', deleteQuestions, asyncHandler(batchRestoreQuestionsHandler));
 questionsRouter.post(
   '/batch-permanent-delete',
-  requireAdmin,
+  deleteQuestions,
   asyncHandler(batchPermanentlyDeleteQuestionsHandler),
 );
-questionsRouter.post('/batch-unpublish', requireAdmin, asyncHandler(batchUnpublishQuestionsHandler));
+questionsRouter.post('/batch-unpublish', manageQuestions, asyncHandler(batchUnpublishQuestionsHandler));
 questionsRouter.post(
   '/batch-submit-for-quality-check',
-  requireAdmin,
+  manageQuestions,
   asyncHandler(batchSubmitForQualityCheckQuestionsHandler),
 );
 questionsRouter.post(
   '/batch-submit-for-publish',
-  requireAdmin,
+  manageQuestions,
   asyncHandler(batchSubmitForPublishQuestionsHandler),
 );
 questionsRouter.post(
   '/batch-subject-links',
-  requireAdmin,
+  manageQuestions,
   asyncHandler(batchAddQuestionSubjectLinksHandler),
 );
 questionsRouter.post(
   '/batch-book-first-chapter-links',
-  requireAdmin,
+  manageQuestions,
   asyncHandler(batchAddQuestionBookFirstChapterLinksHandler),
 );
-questionsRouter.post('/', requireAdmin, asyncHandler(createQuestionHandler));
+questionsRouter.post('/', manageQuestions, asyncHandler(createQuestionHandler));
 questionsRouter.patch('/:id', canEditQuestions, asyncHandler(updateQuestionHandler));
-questionsRouter.post('/:id/restore', requireAdmin, asyncHandler(restoreQuestionHandler));
-questionsRouter.delete('/:id/permanent', requireAdmin, asyncHandler(permanentlyDeleteQuestionHandler));
+questionsRouter.post('/:id/restore', deleteQuestions, asyncHandler(restoreQuestionHandler));
+questionsRouter.delete('/:id/permanent', deleteQuestions, asyncHandler(permanentlyDeleteQuestionHandler));
 questionsRouter.delete('/:id', canTrashQuestions, asyncHandler(deleteQuestionHandler));
 questionsRouter.post(
   '/:id/submit-for-quality-check',
@@ -224,8 +239,8 @@ questionsRouter.post(
 );
 questionsRouter.post('/:id/publish', canEditQuestions, asyncHandler(publishQuestionHandler));
 questionsRouter.post('/:id/unpublish', canEditQuestions, asyncHandler(unpublishQuestionHandler));
-questionsRouter.post('/:id/book-links', requireAdmin, asyncHandler(addQuestionBookLinkHandler));
-questionsRouter.delete('/:id/book-links/:linkId', requireAdmin, asyncHandler(deleteQuestionBookLinkHandler));
+questionsRouter.post('/:id/book-links', manageQuestions, asyncHandler(addQuestionBookLinkHandler));
+questionsRouter.delete('/:id/book-links/:linkId', manageQuestions, asyncHandler(deleteQuestionBookLinkHandler));
 questionsRouter.get('/:id/subject-links', canBrowseQuestions, asyncHandler(listQuestionSubjectLinksHandler));
 questionsRouter.post('/:id/subject-links', canEditQuestions, asyncHandler(addQuestionSubjectLinkHandler));
 questionsRouter.delete(

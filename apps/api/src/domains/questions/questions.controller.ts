@@ -24,6 +24,7 @@ import {
 } from '@ibas/shared-types';
 import type { AuthRequest } from '../../middleware/auth.js';
 import { hasModulePermission } from '../users/module-access.service.js';
+import { isQuestionManager } from '../../middleware/requireQuestionManager.js';
 import * as questionsService from './questions.service.js';
 import * as answerPdfService from './answer-pdf.service.js';
 import { getExamSubjectScopeForAuthUser, type ExamSubjectScope } from '../users/subject-access.service.js';
@@ -40,7 +41,7 @@ function isAdminUser(user: AuthRequest['user']): boolean {
  */
 async function questionScopeFor(req: AuthRequest, canEdit?: boolean): Promise<ExamSubjectScope> {
   const user = req.user;
-  if (!user || isAdminUser(user)) return { mode: 'all' };
+  if (!user || isAdminUser(user) || (await isQuestionManager(user))) return { mode: 'all' };
   const editor = canEdit ?? (await hasModulePermission(user.id, 'QUESTION_EDIT', 'can_read'));
   if (editor) return getExamSubjectScopeForAuthUser(user);
   return getExamPrepScope(user, { paid: true });
@@ -71,17 +72,15 @@ export async function deleteQuestionTypeHandler(req: AuthRequest, res: Response)
 export async function listQuestionsHandler(req: AuthRequest, res: Response): Promise<void> {
   const filters = listQuestionsQuerySchema.parse(req.query);
   const user = req.user;
-  const isAdmin =
-    Boolean(user?.is_super_admin) ||
-    user?.user_type === 'system_admin' ||
-    user?.user_type === 'admin';
+  // Admins and users allowed onto the web Questions page manage the full bank.
+  const isManager = await isQuestionManager(user);
   const canSeeAllStatuses =
-    isAdmin || (!!user && (await hasModulePermission(user.id, 'QUESTION_EDIT', 'can_read')));
+    isManager || (!!user && (await hasModulePermission(user.id, 'QUESTION_EDIT', 'can_read')));
 
-  // Regular mobile Question Bank users only ever receive published questions; admins and
+  // Regular mobile Question Bank users only ever receive published questions; managers and
   // the mobile Question Update module (draft/quality_check/published review workflow) see all.
   const listFilters = canSeeAllStatuses ? filters : { ...filters, is_published: true as const };
-  const subjectScope = await questionScopeFor(req, canSeeAllStatuses);
+  const subjectScope = isManager ? ({ mode: 'all' } as const) : await questionScopeFor(req, canSeeAllStatuses);
 
   const { items, total, limit, offset } = await questionsService.listQuestions(listFilters, {
     subjectScope,

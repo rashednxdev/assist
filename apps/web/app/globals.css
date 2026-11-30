@@ -1763,3 +1763,20 @@ body {
 .rich-editor-surface th:empty::after {
   content: '\00a0';
 }
+
+/* Mock viva scorecard — the modal is portalled to <body>, so print only it. */
+@media print {
+  body:has(> .viva-print-root) > :not(.viva-print-root) {
+    display: none !important;
+  }
+
+  .viva-print-root {
+    position: static !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: #fff !important;
+    backdrop-filter: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

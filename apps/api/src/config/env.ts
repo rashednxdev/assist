@@ -47,11 +47,11 @@ const envSchema = z.object({
   /** Zoom S2S OAuth client secret. */
   ZOOM_CLIENT_SECRET: z.string().optional(),
   /**
-   * Meeting SDK Client ID (from a General / Meeting SDK app — NOT Server-to-Server OAuth).
-   * Falls back to ZOOM_CLIENT_ID only if unset (will fail for S2S-only apps).
+   * Meeting SDK Client ID (General App with Meeting SDK enabled — NOT the Server-to-Server OAuth app).
+   * Required for in-app (embedded) join; without it clients cannot join without Zoom login.
    */
   ZOOM_SDK_KEY: z.string().optional(),
-  /** Meeting SDK Client Secret — used to sign join/start JWTs. */
+  /** Meeting SDK Client Secret — signs the join/start JWT. Never the S2S ZOOM_CLIENT_SECRET. */
   ZOOM_SDK_SECRET: z.string().optional(),
   /**
    * Latest mobile app label (e.g. ProAssist.2.1.0.0). First two digits (major.minor)
@@ -61,6 +61,22 @@ const envSchema = z.object({
   MOBILE_LATEST_VERSION: z.string().optional(),
   MOBILE_UPDATE_URL: z.string().url().optional(),
   MOBILE_FORCE_MESSAGE: z.string().optional(),
+  /** Google AI Studio key — mock viva board replies and scorecards. */
+  GEMINI_API_KEY: z.string().optional(),
+  /**
+   * gemini-2.5-flash is closed to new API keys, and the newest flash models (3.7/3.8) regularly time out
+   * under load; 3.5-flash answers in ~2s with natural Bangla.
+   */
+  GEMINI_VIVA_MODEL: z.string().default('gemini-3.5-flash'),
+  /** Live board turns favour latency over depth; the scorecard keeps GEMINI_VIVA_MODEL. */
+  GEMINI_VIVA_TURN_MODEL: z.string().default('gemini-3.5-flash-lite'),
+  /** Comma-separated models tried in order when the primary is overloaded (503/429) or times out. */
+  GEMINI_VIVA_FALLBACK_MODELS: z.string().default('gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite'),
+  /** Lower thinking = faster spoken replies. Some models reject "minimal". */
+  GEMINI_VIVA_THINKING: z.enum(['minimal', 'low', 'medium', 'high', 'default']).default('low'),
+  /** Groq key — Whisper transcription of viva answers. */
+  GROQ_API_KEY: z.string().optional(),
+  VIVA_MAX_AUDIO_MB: z.coerce.number().min(1).max(25).default(10),
 });
 
 export const env = envSchema.parse(process.env);

@@ -515,7 +515,6 @@ export default function ZoomRoomManagePage() {
             <div className="rounded-xl bg-white p-3 text-slate-900">
               <ZoomMeetingRoom
                 config={{
-                  webClientUrl: join.web_client_url,
                   meetingNumber: join.meeting_number,
                   password: join.password,
                   userName: join.user_name,

@@ -953,8 +953,8 @@ export async function createLiveStream(dto: CreateLiveStreamDto, actorId: string
     presentations,
     slides: flattenLiveStreamSlides({ presentations }),
     access_type: dto.access_type === 'paid' ? 'paid' : 'free',
-    // Free classes are always open to every signed-in user (subject link does not restrict).
-    free_audience: dto.access_type === 'paid' ? 'selected' : 'all',
+    // Free = every signed-in user unless the admin chose "selected users only" (invite list).
+    free_audience: dto.access_type === 'paid' || dto.free_audience === 'selected' ? 'selected' : 'all',
     recording_audience: dto.recording_audience ?? 'off',
     auto_record_cloud: Boolean(dto.auto_record_cloud),
     recorded_contents: dto.recorded_contents
@@ -1285,7 +1285,7 @@ export async function joinLiveStream(
     zak,
     userName: isSupport ? `Support · ${userName}` : userName,
   });
-  // Meeting SDK is optional (embedded web). Mobile + web-client join use web_client_url.
+  // Current web + mobile clients join in-app with the SDK signature; web_client_url only serves older app builds.
   const sdk = buildZoomSdkSignature(doc.zoom_meeting_number!, isSupport ? 'audience' : role);
   return {
     video_platform: 'zoom',

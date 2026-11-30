@@ -17,7 +17,8 @@ export async function apiFetch<T>(
 ): Promise<T> {
   const token = getAccessToken();
   const headers = new Headers(options.headers);
-  if (!headers.has('Content-Type') && options.body) {
+  // FormData must keep the browser-generated multipart boundary, so never force JSON on it.
+  if (!headers.has('Content-Type') && options.body && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
   if (token) {

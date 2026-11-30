@@ -19,15 +19,17 @@ export function getZoomLiveVideoStatus() {
     sdkSecret === env.ZOOM_CLIENT_SECRET?.trim();
   return {
     configured,
-    valid: configured,
+    valid: configured && sdkConfigured && !sdkReusesS2s,
     account_id_prefix: env.ZOOM_ACCOUNT_ID?.slice(0, 6),
     client_id_prefix: env.ZOOM_CLIENT_ID?.slice(0, 6),
-    join_mode: 'zoom_web_client',
-    note: 'Browser host/join uses Zoom Web Client with Server-to-Server OAuth (ZOOM_ACCOUNT_ID / CLIENT_ID / CLIENT_SECRET). General App Meeting SDK is optional.',
-    meeting_sdk_optional: {
+    join_mode: 'meeting_sdk',
+    note: 'S2S OAuth (ZOOM_ACCOUNT_ID / CLIENT_ID / CLIENT_SECRET) creates meetings and host ZAK tokens; the Meeting SDK (ZOOM_SDK_KEY / SECRET) signs the in-app join.',
+    meeting_sdk: {
       configured: sdkConfigured,
       reuses_s2s_credentials: sdkReusesS2s,
-      note: 'Only needed for embedded Meeting SDK. Web host/guest join works with S2S alone.',
+      note: sdkReusesS2s
+        ? 'ZOOM_SDK_KEY/SECRET are the S2S credentials — create a General App with Meeting SDK and use its Client ID/Secret.'
+        : 'Required: without it, users cannot join inside ProAssist.',
     },
   };
 }
@@ -66,7 +68,10 @@ export interface ZoomMeetingCreated {
   start_url: string;
 }
 
-/** Host-led classroom: open join (no Zoom login / waiting room / registration). */
+/**
+ * Open join (no Zoom login / waiting room / registration). Students still cannot enter before the host
+ * starts: the join API rejects audience joins until the class is live.
+ */
 export function classroomZoomSettings(opts: {
   autoRecordCloud?: boolean;
   allowSpeech?: boolean;
@@ -76,7 +81,9 @@ export function classroomZoomSettings(opts: {
   return {
     host_video: false,
     participant_video: Boolean(opts.allowVideo),
-    join_before_host: false,
+    /** Avoids the SDK's "waiting for host" screen when a student connects a moment before the host. */
+    join_before_host: true,
+    jbh_time: 0,
     mute_upon_entry: true,
     waiting_room: false,
     /** Critical: do not require Zoom sign-in to join. */
@@ -194,6 +201,7 @@ export async function ensureOpenAnonymousJoin(meetingNumber: string): Promise<vo
       settings: {
         waiting_room: false,
         meeting_authentication: false,
+        join_before_host: true,
         approval_type: 2,
       },
     }),
@@ -204,21 +212,30 @@ export async function ensureOpenAnonymousJoin(meetingNumber: string): Promise<vo
   }
 }
 
+let warnedSdkReusesS2s = false;
+
 /**
- * Meeting SDK JWT — optional. Only when ZOOM_SDK_KEY + ZOOM_SDK_SECRET are set
- * (General app with Meeting SDK). S2S OAuth secrets cannot sign these.
+ * Meeting SDK JWT, signed only with the General App's ZOOM_SDK_KEY / ZOOM_SDK_SECRET.
+ * S2S OAuth credentials cannot sign these (Zoom rejects the join), so they are refused here.
+ * role 1 = host (needs the ZAK too), role 0 = participant.
  */
 export function buildZoomSdkSignature(
   meetingNumber: string,
   role: 'host' | 'audience',
 ): { signature: string; sdk_key: string; expire_at: number } | null {
-  if (!env.ZOOM_SDK_KEY?.trim() || !env.ZOOM_SDK_SECRET?.trim()) {
+  const sdkKey = env.ZOOM_SDK_KEY?.trim();
+  const sdkSecret = env.ZOOM_SDK_SECRET?.trim();
+  if (!sdkKey || !sdkSecret) return null;
+  if (sdkKey === env.ZOOM_CLIENT_ID?.trim() || sdkSecret === env.ZOOM_CLIENT_SECRET?.trim()) {
+    if (!warnedSdkReusesS2s) {
+      warnedSdkReusesS2s = true;
+      console.warn('ZOOM_SDK_KEY/SECRET match the S2S OAuth credentials — set the Meeting SDK General App keys.');
+    }
     return null;
   }
-  const sdkKey = env.ZOOM_SDK_KEY.trim();
-  const sdkSecret = env.ZOOM_SDK_SECRET.trim();
 
-  const mn = String(meetingNumber).replace(/\s+/g, '');
+  const mn = String(meetingNumber).replace(/\D/g, '');
+  // Backdated so a client/server clock skew does not make Zoom treat the token as not-yet-valid.
   const iat = Math.floor(Date.now() / 1000) - 30;
   const exp = iat + 60 * 60 * 2;
   const payload = {
@@ -240,9 +257,13 @@ export function buildZoomSdkSignature(
   return { signature, sdk_key: sdkKey, expire_at: exp };
 }
 
-export async function fetchZoomZakToken(): Promise<string> {
+/**
+ * Host ZAK so a ProAssist host starts the meeting with full host controls without a Zoom login.
+ * Must be the meeting owner's ZAK — meetings are created under `me` (the S2S account owner).
+ */
+export async function fetchZoomZakToken(userId = 'me'): Promise<string> {
   const token = await getAccessToken();
-  const res = await fetch('https://api.zoom.us/v2/users/me/token?type=zak', {
+  const res = await fetch(`https://api.zoom.us/v2/users/${encodeURIComponent(userId)}/token?type=zak`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok) {

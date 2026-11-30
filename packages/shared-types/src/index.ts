@@ -93,3 +93,4 @@ export * from './contacts.js';
 export * from './blood-bank.js';
 export * from './service-info.js';
 export * from './deductions.js';
+export * from './viva.js';

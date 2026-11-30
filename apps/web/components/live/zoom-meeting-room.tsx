@@ -1,21 +1,22 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Loader2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export interface ZoomMeetingJoinConfig {
-  /** Zoom Web Client URL from Server-to-Server OAuth (host start + guest join). */
-  webClientUrl?: string;
   meetingNumber: string;
   password?: string;
   userName: string;
   role: 'host' | 'audience';
-  /** Optional Meeting SDK fields — not required for browser host/join. */
+  /** Meeting SDK key + JWT from the join API (ZOOM_SDK_KEY / ZOOM_SDK_SECRET). */
   sdkKey?: string;
   signature?: string;
+  /** Host-only ZAK — starts the meeting with host controls without a Zoom login. */
   zak?: string;
   userEmail?: string;
+  /** Where Zoom sends the user after leaving (full page navigation). Defaults to the current page. */
+  leaveUrl?: string;
 }
 
 interface ZoomMeetingRoomProps {
@@ -25,151 +26,148 @@ interface ZoomMeetingRoomProps {
 }
 
 type RoomStatus = 'joining' | 'live' | 'error';
+type ZoomMtgApi = (typeof import('@zoom/meetingsdk'))['ZoomMtg'];
 
 /**
- * Browser host/join via Zoom Web Client (Server-to-Server OAuth).
- * Zoom blocks embedding in iframes, so the classroom opens in a dedicated window/tab.
+ * Client View is a page-wide singleton: init() may run once per page load, and React dev mode mounts
+ * effects twice. A pending leave is scheduled on unmount and cancelled if the room remounts at once.
+ */
+let activeMeeting: string | null = null;
+let pendingLeave: number | undefined;
+
+function zoomErrorMessage(err: unknown): string {
+  if (err && typeof err === 'object') {
+    const e = err as { errorMessage?: string; reason?: string; errorCode?: number; message?: string };
+    if (e.errorCode === 3712 || e.errorCode === 3705) {
+      return 'Zoom rejected the join signature. Check ZOOM_SDK_KEY / ZOOM_SDK_SECRET (Meeting SDK app) on the API.';
+    }
+    const text = e.errorMessage || e.reason || e.message;
+    if (text) return e.errorCode ? `${text} (Zoom ${e.errorCode})` : text;
+  }
+  return 'Could not open the classroom. Please try again.';
+}
+
+function setZoomRootVisible(visible: boolean) {
+  const root = document.getElementById('zmmtg-root');
+  if (root) root.style.display = visible ? 'block' : 'none';
+}
+
+/**
+ * Joins inside ProAssist with the Zoom Meeting SDK (Client View) — never the external zoom.us page,
+ * so there is no Zoom login. Hosts get full Zoom host controls (mute, admit, remove) via the ZAK.
  */
 export function ZoomMeetingRoom({ config, onError, onLeave }: ZoomMeetingRoomProps) {
-  const popupRef = useRef<Window | null>(null);
   const [status, setStatus] = useState<RoomStatus>('joining');
-  const [hint, setHint] = useState('Opening Zoom classroom…');
-  const [popupBlocked, setPopupBlocked] = useState(false);
-
-  function openClassroom() {
-    let url = config.webClientUrl?.trim();
-    if (!url) return false;
-    // Strip email so assigned hosts/guests are not sent to Zoom login (August S2S path).
-    try {
-      const u = new URL(url);
-      u.searchParams.delete('email');
-      if (config.zak?.trim() && /\/wc\/\d+\/start/i.test(u.pathname)) {
-        u.searchParams.set('zak', config.zak.trim());
-      }
-      url = u.toString();
-    } catch {
-      /* keep original */
-    }
-    try {
-      popupRef.current?.close();
-    } catch {
-      /* ignore */
-    }
-    const win = window.open(url, 'proassist-zoom-class', 'noopener,noreferrer');
-    popupRef.current = win;
-    if (!win) {
-      setPopupBlocked(true);
-      setStatus('error');
-      setHint('Browser blocked the Zoom window. Allow pop-ups for this site, then click Open Zoom classroom.');
-      onError?.('Browser blocked the Zoom classroom window.');
-      return false;
-    }
-    setPopupBlocked(false);
-    setStatus('live');
-    setHint(
-      config.role === 'host'
-        ? 'Zoom classroom opened in a new window. Keep that window open while hosting. One device only (web or mobile).'
-        : 'Zoom classroom opened in a new window. Keep that window open to stay in class. One device only (web or mobile).',
-    );
-    return true;
-  }
+  const [message, setMessage] = useState('');
 
   useEffect(() => {
-    if (!config.webClientUrl?.trim()) {
-      const message =
-        'Classroom join URL is missing. Set ZOOM_ACCOUNT_ID, ZOOM_CLIENT_ID, and ZOOM_CLIENT_SECRET on the API.';
+    let cancelled = false;
+    const meetingNumber = String(config.meetingNumber).replace(/\D/g, '');
+
+    function fail(text: string) {
+      if (cancelled) return;
+      activeMeeting = null;
+      setZoomRootVisible(false);
       setStatus('error');
-      setHint(message);
-      onError?.(message);
+      setMessage(text);
+      onError?.(text);
+    }
+
+    window.clearTimeout(pendingLeave);
+    if (!config.sdkKey?.trim() || !config.signature?.trim()) {
+      fail('In-app class is not set up yet: the API needs ZOOM_SDK_KEY and ZOOM_SDK_SECRET (Zoom Meeting SDK app).');
       return;
     }
-    openClassroom();
-    return () => {
+    if (activeMeeting === meetingNumber) {
+      // Dev-mode remount of the same room: the first mount's join is still in progress / live.
+      setStatus('live');
+      return () => {
+        cancelled = true;
+      };
+    }
+    activeMeeting = meetingNumber;
+
+    void (async () => {
+      let ZoomMtg: ZoomMtgApi;
       try {
-        popupRef.current?.close();
-      } catch {
-        /* ignore */
+        // Imported lazily: the SDK appends its overlay elements to <body> as soon as it loads.
+        ({ ZoomMtg } = await import('@zoom/meetingsdk'));
+        ZoomMtg.preLoadWasm();
+        ZoomMtg.prepareWebSDK();
+      } catch (err) {
+        fail(zoomErrorMessage(err));
+        return;
       }
-      popupRef.current = null;
+      if (cancelled) return;
+
+      const isHost = config.role === 'host' && Boolean(config.zak?.trim());
+      setZoomRootVisible(true);
+      ZoomMtg.init({
+        leaveUrl: config.leaveUrl ?? window.location.href,
+        patchJsMedia: true,
+        leaveOnPageUnload: true,
+        disableInvite: true,
+        // Guests never see the meeting ID / passcode, so they cannot rejoin outside ProAssist.
+        meetingInfo: isHost ? ['topic', 'host', 'mn', 'pwd', 'participant'] : ['topic', 'host', 'participant'],
+        success: () => {
+          ZoomMtg.join({
+            sdkKey: config.sdkKey,
+            signature: config.signature!,
+            meetingNumber,
+            passWord: config.password ?? '',
+            userName: config.userName.trim() || (isHost ? 'Host' : 'Guest'),
+            ...(config.userEmail ? { userEmail: config.userEmail } : {}),
+            ...(isHost ? { zak: config.zak!.trim() } : {}),
+            success: () => {
+              if (!cancelled) setStatus('live');
+            },
+            error: (err: unknown) => fail(zoomErrorMessage(err)),
+          });
+        },
+        error: (err: unknown) => fail(zoomErrorMessage(err)),
+      });
+    })();
+
+    return () => {
+      cancelled = true;
+      pendingLeave = window.setTimeout(() => {
+        if (activeMeeting !== meetingNumber) return;
+        activeMeeting = null;
+        void import('@zoom/meetingsdk')
+          .then(({ ZoomMtg }) => ZoomMtg.leaveMeeting({}))
+          .catch(() => undefined);
+        setZoomRootVisible(false);
+      }, 0);
     };
+    // Re-join only when the meeting identity changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config.webClientUrl, config.role, config.meetingNumber]);
+  }, [config.meetingNumber, config.signature, config.sdkKey, config.role, config.zak]);
+
+  if (status === 'error') {
+    return (
+      <div className="flex min-h-[220px] flex-col items-start gap-3 rounded-xl border border-rose-300/40 bg-rose-950/60 p-4 text-sm text-rose-100">
+        <p className="font-semibold text-white">Could not open the class</p>
+        <p>{message}</p>
+        <Button
+          type="button"
+          variant="outline"
+          className="border-white/20 bg-white/10 text-white hover:bg-white/20"
+          onClick={() => onLeave?.()}
+        >
+          Back
+        </Button>
+      </div>
+    );
+  }
 
   return (
-    <div className="flex min-h-[280px] flex-col gap-3 rounded-xl border border-emerald-100 bg-slate-950 p-3 sm:p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2 px-1">
-        <div>
-          <p className="text-sm font-semibold text-white">
-            {config.role === 'host' ? 'Hosting in Zoom' : 'Joined in Zoom'}
-          </p>
-          <p className="mt-0.5 text-xs text-white/70">
-            {config.userName?.trim()
-              ? `Signed in as ${config.userName.trim()}${config.role === 'host' ? ' (host)' : ''}`
-              : 'Display name set automatically'}
-          </p>
-          <p className="mt-1 text-xs text-emerald-200/90">{hint}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            className="border-emerald-300/40 bg-emerald-500/20 text-white hover:bg-emerald-500/30"
-            onClick={() => openClassroom()}
-          >
-            <ExternalLink className="h-4 w-4" />
-            Open Zoom classroom
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="border-white/20 bg-white/10 text-white hover:bg-white/20"
-            onClick={() => {
-              try {
-                popupRef.current?.close();
-              } catch {
-                /* ignore */
-              }
-              popupRef.current = null;
-              onLeave?.();
-            }}
-          >
-            Leave class
-          </Button>
-        </div>
-      </div>
-
-      {status === 'joining' ? (
-        <div className="flex items-center gap-2 rounded-lg bg-white/10 px-3 py-2 text-sm text-white/90">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          Opening Zoom classroom window…
-        </div>
-      ) : null}
-
-      {status === 'error' ? (
-        <div className="rounded-lg border border-rose-300/40 bg-rose-950/50 px-3 py-2 text-sm text-rose-100">
-          {hint}
-          {popupBlocked && config.webClientUrl ? (
-            <p className="mt-2">
-              Or open directly:{' '}
-              <a className="underline" href={config.webClientUrl} target="_blank" rel="noreferrer">
-                Zoom classroom link
-              </a>
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-
-      {status === 'live' ? (
-        <div className="rounded-lg border border-white/10 bg-white/5 px-3 py-3 text-sm text-white/80">
-          Zoom does not allow the classroom inside this page (iframe blocked). Use the Zoom window that opened.
-          If you closed it, click <span className="font-semibold text-white">Open Zoom classroom</span> again.
-        </div>
-      ) : null}
-
-      <p className="px-1 text-[11px] text-white/45">
-        Meeting {config.meetingNumber}
-        {config.password ? ' · password set' : ''} · one device (web or mobile)
-      </p>
+    <div className="flex min-h-[220px] items-center justify-center gap-2 rounded-xl bg-slate-950 p-4 text-sm text-white/90">
+      <Loader2 className="h-4 w-4 animate-spin" />
+      {status === 'joining'
+        ? config.role === 'host'
+          ? 'Starting the class inside ProAssist…'
+          : 'Joining the class inside ProAssist… (only mic/camera permission may appear)'
+        : 'Class is open in the full-screen Zoom view.'}
     </div>
   );
 }

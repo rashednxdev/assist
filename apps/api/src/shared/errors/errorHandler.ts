@@ -10,17 +10,22 @@ function isMongoDuplicateKeyError(err: unknown): err is { code: number; keyPatte
 
 export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction): void {
   if (err instanceof multer.MulterError) {
+    const isAudio = err.field === 'audio';
     const message =
       err.code === 'LIMIT_FILE_SIZE'
-        ? 'PDF file is too large'
+        ? isAudio
+          ? 'Recording is too large'
+          : 'PDF file is too large'
         : err.code === 'LIMIT_UNEXPECTED_FILE'
-          ? 'Upload the PDF using the field name "pdf"'
+          ? isAudio
+            ? 'Upload a single recording using the field name "audio"'
+            : 'Upload the PDF using the field name "pdf"'
           : err.message;
     res.status(400).json({ error: { code: 'UPLOAD_ERROR', message } });
     return;
   }
 
-  if (err instanceof Error && err.message === 'Only PDF files are allowed') {
+  if (err instanceof Error && (err.message === 'Only PDF files are allowed' || err.message === 'Only audio recordings are allowed')) {
     res.status(400).json({ error: { code: 'INVALID_FILE', message: err.message } });
     return;
   }

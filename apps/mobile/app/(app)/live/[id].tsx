@@ -31,12 +31,13 @@ import {
   setLiveGuestCaptureBlocked,
 } from '@/lib/live-screen-capture';
 import {
-  buildZoomGuestAutoNameJoinScript,
+  ZOOM_EMBED_URL,
+  buildZoomEmbedInjection,
   buildZoomGuestUiLockScript,
   ensureGuestListenPermissions,
   ensureGuestSpeakPermissions,
   filterZoomMediaResources,
-  withZoomGuestIdentity,
+  zoomEmbedNavigation,
   zoomGuestDisplayName,
 } from '@/lib/zoom-guest-webview';
 import { startLiveAudioSession, stopLiveAudioSession } from '@/lib/live-audio-session';
@@ -167,9 +168,7 @@ export default function LiveStreamDetailScreen() {
 
   useEffect(() => {
     if (!join) return;
-    const guestName = isZoomJoinPayload(join) ? zoomGuestDisplayName(join, user) : 'Guest';
     const t = setTimeout(() => {
-      webViewRef.current?.injectJavaScript(buildZoomGuestAutoNameJoinScript(guestName));
       webViewRef.current?.injectJavaScript(buildZoomGuestUiLockScript(allowSpeech));
     }, 400);
     // Re-assert audio routing after Zoom WebRTC starts
@@ -180,7 +179,7 @@ export default function LiveStreamDetailScreen() {
       clearTimeout(audioKick);
       clearTimeout(audioKick2);
     };
-  }, [join, allowSpeech, user]);
+  }, [join, allowSpeech]);
 
   useEffect(() => {
     if (!join || !allowSpeech) return;
@@ -287,8 +286,8 @@ export default function LiveStreamDetailScreen() {
         Alert.alert('Cannot join', 'This live class is not available in the app.');
         return;
       }
-      if (!payload.web_client_url?.trim()) {
-        Alert.alert('Cannot join', 'Class link is missing. Ask an admin to check Zoom setup.');
+      if (!payload.signature?.trim() || !payload.sdk_key?.trim()) {
+        Alert.alert('Cannot join', 'In-app class is not set up yet (Zoom Meeting SDK). Ask an admin to check Zoom setup.');
         return;
       }
       setWebviewReady(false);
@@ -324,8 +323,6 @@ export default function LiveStreamDetailScreen() {
 
   if (join && isZoomJoinPayload(join)) {
     const guestName = zoomGuestDisplayName(join, user);
-    // August path: S2S web_client_url in WebView — class plays on this screen, no Zoom login.
-    const zoomUrl = withZoomGuestIdentity(join.web_client_url, guestName);
 
     return (
       <KeyboardAvoidingView
@@ -343,12 +340,31 @@ export default function LiveStreamDetailScreen() {
           domStorageEnabled
           mixedContentMode="always"
           androidLayerType="hardware"
-          source={{ uri: zoomUrl }}
+          source={{ uri: ZOOM_EMBED_URL }}
+          injectedJavaScriptBeforeContentLoaded={buildZoomEmbedInjection(join, guestName)}
+          setSupportMultipleWindows={false}
+          onShouldStartLoadWithRequest={(request) => {
+            const verdict = zoomEmbedNavigation(request.url, request.isTopFrame ?? true);
+            if (verdict === 'left') leaveLiveRoom();
+            return verdict === 'allow';
+          }}
+          onMessage={(event) => {
+            try {
+              const msg = JSON.parse(event.nativeEvent.data) as { type?: string; message?: string };
+              if (msg.type === 'zoom-error') {
+                Alert.alert('Cannot join', msg.message || 'Could not open the class. Try again.');
+                leaveLiveRoom();
+              } else if (msg.type === 'zoom-leave') {
+                leaveLiveRoom();
+              }
+            } catch {
+              // ignore non-JSON messages
+            }
+          }}
           style={styles.webviewFill}
           onLoadEnd={() => {
             setWebviewReady(true);
             startLiveAudioSession();
-            webViewRef.current?.injectJavaScript(buildZoomGuestAutoNameJoinScript(guestName));
             webViewRef.current?.injectJavaScript(buildZoomGuestUiLockScript(allowSpeech));
           }}
           onPermissionRequest={(event) => {

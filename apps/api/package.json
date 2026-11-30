@@ -24,6 +24,7 @@
     "test:db": "tsx scripts/test-connection.ts"
   },
   "dependencies": {
+    "@google/generative-ai": "^0.24.1",
     "@ibas/shared-constants": "workspace:*",
     "@ibas/shared-types": "workspace:*",
     "@napi-rs/canvas": "^0.1.70",
@@ -35,10 +36,12 @@
     "expo-server-sdk": "^7.0.0",
     "express": "^5.1.0",
     "express-rate-limit": "^7.5.0",
+    "groq-sdk": "^1.6.0",
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.15.1",
     "multer": "^2.0.1",
+    "node-edge-tts": "^1.2.12",
     "nodemailer": "^9.0.4",
     "pdf-parse": "^1.1.1",
     "pdfjs-dist": "^4.10.38",

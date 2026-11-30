@@ -1,11 +1,16 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 import type { ZoomLiveStreamJoinPayload } from '@ibas/shared-types';
 import type { MeUser } from './auth-api';
+import { webUrl } from './web-href';
 
 /**
- * August-proven guest helpers: load Zoom Web Client in-app WebView.
- * No Zoom app, no Zoom login — name + passcode come from the S2S join URL.
+ * Guest helpers: the WebView loads ProAssist's own `/zoom-embed` page, which joins with the Zoom
+ * Meeting SDK — no Zoom app, no zoom.us page, no Zoom login.
  */
+
+/** ProAssist page hosting the Meeting SDK inside the WebView. */
+export const ZOOM_EMBED_URL = webUrl('/zoom-embed');
+const EMBED_ORIGIN = new URL(ZOOM_EMBED_URL).origin;
 
 export function zoomGuestDisplayName(
   join: ZoomLiveStreamJoinPayload,
@@ -19,32 +24,47 @@ export function zoomGuestDisplayName(
   );
 }
 
-function zoomBase64Utf8(value: string): string {
-  const trimmed = value.trim();
-  const bytes = new TextEncoder().encode(trimmed);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]!);
-  }
-  return btoa(binary);
+/**
+ * Runs before the embed page loads: hands it the SDK join config (never in the URL).
+ * The app is guest-only, so no ZAK is ever passed here.
+ */
+export function buildZoomEmbedInjection(join: ZoomLiveStreamJoinPayload, displayName: string): string {
+  const config = {
+    meetingNumber: join.meeting_number,
+    password: join.password ?? '',
+    userName: displayName,
+    role: 'audience' as const,
+    sdkKey: join.sdk_key,
+    signature: join.signature,
+  };
+  const json = JSON.stringify(config).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  return `window.__PROASSIST_ZOOM_JOIN__=${json};true;`;
 }
 
+/** Zoom pages that show the Zoom login wall or hand off to the Zoom app. */
+const ZOOM_EXTERNAL_PATH = /^\/(j|wc|s|w|signin|signup|launch|join|meeting)\b/i;
+
 /**
- * Guest join URL: prefer=1 auto-connects receive-audio (listen to host).
- * Do not attach email — Zoom uses it for SSO and asks users to log in.
+ * Keeps the class inside the embed page: blocks `zoomus://` / `zoommtg://` / `intent://` app hand-offs
+ * and any top-level navigation away from ProAssist (e.g. to a zoom.us join or login page).
+ * `left` = the SDK navigated to its leave URL.
  */
-export function withZoomGuestIdentity(webClientUrl: string, name: string, _email?: string): string {
+export function zoomEmbedNavigation(url: string, isTopFrame = true): 'allow' | 'block' | 'left' {
+  if (/^(about|blob|data):/i.test(url)) return 'allow';
+  let parsed: URL;
   try {
-    const url = new URL(webClientUrl);
-    url.searchParams.set('prefer', '1');
-    url.searchParams.set('un', zoomBase64Utf8(name));
-    url.searchParams.delete('uname');
-    url.searchParams.delete('email');
-    return url.toString();
+    parsed = new URL(url);
   } catch {
-    const sep = webClientUrl.includes('?') ? '&' : '?';
-    return `${webClientUrl}${sep}prefer=1&un=${encodeURIComponent(zoomBase64Utf8(name))}`;
+    return 'block';
   }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return 'block';
+  if (parsed.origin === EMBED_ORIGIN) {
+    return parsed.pathname === '/zoom-embed' && parsed.searchParams.get('left') === '1' ? 'left' : 'allow';
+  }
+  if (isTopFrame) return 'block';
+  // Sub-frames (iOS reports them) may load SDK resources, but never a Zoom join/login page.
+  const zoomHost = /(^|\.)zoom\.(us|com)$/i.test(parsed.hostname);
+  return zoomHost && ZOOM_EXTERNAL_PATH.test(parsed.pathname) ? 'block' : 'allow';
 }
 
 /** Mic must be granted before Zoom WebView or guests hear nothing. */
@@ -95,68 +115,6 @@ export function filterZoomMediaResources(resources: string[], allowSpeech: boole
     if (lower.includes('video') || lower.includes('camera')) return false;
     return lower.includes('audio') || lower.includes('microphone') || lower.includes('record');
   });
-}
-
-/**
- * Fill name if Zoom shows a name field, then tap Join — URL already has `un=`.
- */
-export function buildZoomGuestAutoNameJoinScript(displayName: string): string {
-  const safe = JSON.stringify(displayName.trim() || 'Guest');
-  return `(function(){
-    var name=${safe};
-    function fillName(){
-      try{
-        var inputs=document.querySelectorAll('input[type="text"],input:not([type]),input[placeholder]');
-        for(var i=0;i<inputs.length;i++){
-          var el=inputs[i];
-          var ph=((el.getAttribute('placeholder')||'')+' '+(el.getAttribute('aria-label')||'')+' '+(el.getAttribute('name')||'')).toLowerCase();
-          if(ph.indexOf('name')!==-1 || ph.indexOf('display')!==-1 || el.value===''){
-            var setter=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value');
-            if(setter&&setter.set) setter.set.call(el,name);
-            else el.value=name;
-            el.dispatchEvent(new Event('input',{bubbles:true}));
-            el.dispatchEvent(new Event('change',{bubbles:true}));
-            return true;
-          }
-        }
-      }catch(e){}
-      return false;
-    }
-    function clickJoinMeeting(){
-      try{
-        var nodes=document.querySelectorAll('button,a,[role="button"]');
-        for(var i=0;i<nodes.length;i++){
-          var t=((nodes[i].getAttribute('aria-label')||'')+' '+(nodes[i].textContent||'')).toLowerCase().replace(/\\s+/g,' ').trim();
-          if(!t) continue;
-          if(t.indexOf('join from your browser')!==-1 || t.indexOf('join from browser')!==-1){
-            nodes[i].click();
-            return true;
-          }
-        }
-        for(var j=0;j<nodes.length;j++){
-          var t2=((nodes[j].getAttribute('aria-label')||'')+' '+(nodes[j].textContent||'')).toLowerCase().replace(/\\s+/g,' ').trim();
-          if(!t2) continue;
-          if(t2==='join' || t2.indexOf('join meeting')!==-1 ||
-             (t2.indexOf('join')===0 && t2.indexOf('audio')===-1 && t2.indexOf('app')===-1)){
-            nodes[j].click();
-            return true;
-          }
-        }
-      }catch(e){}
-      return false;
-    }
-    if(!window.__proassistNameJoinTimer){
-      var tries=0;
-      window.__proassistNameJoinTimer=setInterval(function(){
-        tries++;
-        fillName();
-        clickJoinMeeting();
-        if(tries>=20){ clearInterval(window.__proassistNameJoinTimer); window.__proassistNameJoinTimer=null; }
-      }, 600);
-    }
-    fillName();
-    clickJoinMeeting();
-  })();true;`;
 }
 
 /**

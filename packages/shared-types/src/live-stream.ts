@@ -96,7 +96,7 @@ export const createLiveStreamSchema = z.object({
   presentations: liveStreamPresentationsSchema.optional(),
   /** `free` = open to every signed-in user (no package); `paid` = enrolled package required. */
   access_type: z.enum(LIVE_CLASS_ACCESS_TYPES).optional().default('free'),
-  /** Free classes are always open to all; kept for admin UI compatibility. */
+  /** Free classes: `all` signed-in users, or `selected` = only invited users. */
   free_audience: z.enum(FREE_CLASS_AUDIENCES).optional().default('all'),
   /** Previous recording: off, every user, people who attended, or enrolled users. */
   recording_audience: z.enum(RECORDING_AUDIENCES).optional().default('off'),
@@ -569,13 +569,13 @@ export interface ZoomLiveStreamJoinPayload extends LiveStreamJoinPayloadBase {
   user_name: string;
   user_email?: string;
   /**
-   * Zoom Web Client URL (S2S-only). Host gets start+ZAK; guests get join+pwd.
-   * Supports mic, camera, and screen share in Zoom’s own UI — no Meeting SDK app needed.
+   * @deprecated External Zoom Web Client URL, kept only for older mobile builds. Current clients must
+   * join in-app with `signature` + `sdk_key` — this URL can send users to the Zoom login screen.
    */
   web_client_url: string;
-  /** Host-only ZAK (also embedded in web_client_url when role is host). */
+  /** Host-only ZAK — present only when role is host; pass to `ZoomMtg.join({ zak })`. */
   zak?: string;
-  /** Optional Meeting SDK fields — only present when ZOOM_SDK_KEY/SECRET are configured. */
+  /** Meeting SDK JWT (role 1 host / 0 participant). Absent when ZOOM_SDK_KEY/SECRET are not configured. */
   signature?: string;
   sdk_key?: string;
   signature_expires_at?: number;

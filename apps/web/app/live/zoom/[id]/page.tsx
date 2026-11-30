@@ -272,7 +272,6 @@ export default function ZoomStreamWatchPage() {
         <div className="relative overflow-hidden rounded-2xl border border-[#d7e4ee] bg-slate-950">
           <ZoomMeetingRoom
             config={{
-              webClientUrl: join.web_client_url,
               meetingNumber: join.meeting_number,
               password: join.password,
               userName: join.user_name,

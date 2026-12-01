@@ -36,7 +36,7 @@ const PAY_ROWS: FormRow[] = [
 const DEDUCTION_ROWS: FormRow[] = [
   { code: '১১১১১০২', label: 'ব্যক্তি কর্তৃক দেয় অগ্রিম আয়কর' },
   { code: '১১৬২১০১', label: 'স্ট্যাম্প ডিউটি' },
-  { code: '১৪১১২০২', label: 'সরকারি কর্মচারীকে প্রদত্ত ঋণের সুদ' },
+  { code: '১৪১১২০২', label: 'কর্মচারীকে প্রদত্ত ঋণের সুদ' },
   { code: '১৪২২৪০৪', label: 'পানি ও পয়ঃনিষ্কাশন ব্যবস্থা চার্জ' },
   { code: '১৪৪১২০৪', label: 'পৌরকর' },
   { code: '৭২১৫১০১', label: 'গৃহনির্মাণ ঋণ' },
@@ -94,7 +94,7 @@ export function TrForm13({
             <div>[এস, আর, ১৩৯ (১) দ্রষ্টব্য]</div>
           </div>
           <div className="tr-head-main">
-            <div className="tr-title">গেজেটেড সরকারি কর্মকর্তার বেতন বিল</div>
+            <div className="tr-title">গেজেটেড কর্মকর্তার বেতন বিল</div>
             <div className="tr-head-line">
               <Dots value={period.month} width="38mm" /> মাস <Dots value={period.year} width="28mm" />
               বৎসর
@@ -247,7 +247,7 @@ export function TrForm13({
           ))}
         </ol>
         <p className="tr-note">
-          নোট-১ : বাহকের নিকট প্রদত্ত টাকা, চেক অথবা বিলের জালিয়াতি বা আত্মসাৎ সংক্রান্ত কোনরূপ দায়-দায়িত্ব সরকার গ্রাহ্য করবে না।
+          নোট-১ : বাহকের নিকট প্রদত্ত টাকা, চেক অথবা বিলের জালিয়াতি বা আত্মসাৎ সংক্রান্ত কোনরূপ দায়-দায়িত্ব কর্তৃপক্ষ গ্রাহ্য করবে না।
         </p>
       </section>
 

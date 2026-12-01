@@ -19,10 +19,10 @@ export function AuthBrandPanel() {
       </div>
       <div className="max-w-md space-y-4">
         <h2 className="text-3xl font-bold leading-tight">
-          Your guide to government pay, receipt rules &amp; promotion exams
+          Your guide to pay fixation, financial rules &amp; promotion exams
         </h2>
         <p className="text-sidebar-muted">
-          Thousands of offices across Bangladesh rely on clear financial rules. ProAssist helps government
+          Thousands of offices across Bangladesh rely on clear financial rules. ProAssist helps officers and
           service holders learn regulations, prepare for SAS/SRAS exams, and stay compliant — in one place.
         </p>
         <ul className="space-y-2 text-sm text-sidebar-muted">
@@ -31,7 +31,7 @@ export function AuthBrandPanel() {
           <li>• Track syllabus and exam readiness</li>
         </ul>
       </div>
-      <p className="text-xs text-sidebar-muted">Finance Division · Comptroller &amp; Auditor General</p>
+      <p className="text-xs text-sidebar-muted">ProAssist · Developed by Bitnest Lab</p>
     </div>
   );
 }

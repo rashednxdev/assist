@@ -97,7 +97,7 @@ export default function BooksPage() {
     <div className="space-y-6">
       <PageHeader
         title="Books & regulations"
-        description="Browse GFR, government financial rules, circulars and orders."
+        description="Browse GFR, financial rules, circulars and orders."
         action={
           <div className="flex flex-wrap gap-2">
             {isAdmin && (

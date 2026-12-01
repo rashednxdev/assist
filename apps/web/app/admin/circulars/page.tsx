@@ -195,7 +195,7 @@ export default function CircularsAdminPage() {
     <div className="space-y-6">
       <PageHeader
         title="Circular Archive admin"
-        description="Add government circulars, orders, SROs and gazettes. Enter order details exactly as issued; tag them so users can find every circular on a topic."
+        description="Add circulars, orders, SROs and gazettes. Enter order details exactly as issued; tag them so users can find every circular on a topic."
         action={
           !editing && (
             <Button onClick={() => setEditing({ id: null, form: EMPTY_CIRCULAR_FORM })}>

@@ -17,9 +17,9 @@ type Phase = 'setup' | 'starting' | 'board' | 'listening' | 'thinking' | 'evalua
 
 const EXAM_CATEGORIES = [
   { value: 'BCS', label: 'বিসিএস (BCS)', hint: 'ক্যাডার সার্ভিস ভাইভা' },
-  { value: 'Bank', label: 'ব্যাংক নিয়োগ', hint: 'সরকারি ব্যাংক অফিসার' },
+  { value: 'Bank', label: 'ব্যাংক নিয়োগ', hint: 'ব্যাংক অফিসার নিয়োগ' },
   { value: 'Departmental', label: 'বিভাগীয় / পদোন্নতি', hint: 'দপ্তরভিত্তিক পরীক্ষা' },
-  { value: 'Govt non-cadre', label: 'সরকারি চাকরি (নন-ক্যাডার)', hint: 'অন্যান্য নিয়োগ বোর্ড' },
+  { value: 'Govt non-cadre', label: 'নন-ক্যাডার নিয়োগ', hint: 'অন্যান্য নিয়োগ বোর্ড' },
 ] as const;
 
 const BOARD: Record<BoardSpeaker, { name: string; designation: string; avatar: BoardAvatarType; subtitleLabel: string }> = {

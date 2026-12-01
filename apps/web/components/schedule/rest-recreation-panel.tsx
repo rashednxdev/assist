@@ -102,7 +102,7 @@ export function RestRecreationPanel({ data, onSaved }: { data: RestRecreationDat
           {error && <Alert variant="error">{error}</Alert>}
           {saved && <Alert variant="success">Saved. Your reminders are updated.</Alert>}
           <div className="max-w-xs space-y-1.5">
-            <Label htmlFor="rr-join">Date of joining government service</Label>
+            <Label htmlFor="rr-join">Date of joining service</Label>
             <Input id="rr-join" type="date" max={today} value={joining} onChange={(e) => setJoining(e.target.value)} />
           </div>
 
@@ -171,7 +171,7 @@ export function RestRecreationPanel({ data, onSaved }: { data: RestRecreationDat
               years — first from the joining date, then from the{' '}
               {data.settings.rr_count_from === 'leave_end' ? 'day after your last R&R leave ended' : 'first day of your last R&R leave'}.
             </p>
-            <p>These rules are set by the admin. Check the current government order before applying.</p>
+            <p>These rules are set by the admin. Check the current official circular before applying.</p>
           </CardContent>
         </Card>
       </div>

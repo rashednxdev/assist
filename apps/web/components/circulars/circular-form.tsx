@@ -512,7 +512,7 @@ export function CircularForm({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="c-src">Official source page</Label>
-              <Input id="c-src" value={f.source_url} onChange={(e) => set('source_url', e.target.value)} placeholder="https://mof.gov.bd/…" />
+              <Input id="c-src" value={f.source_url} onChange={(e) => set('source_url', e.target.value)} placeholder="https://example.com/…" />
             </div>
           </div>
           <div className="space-y-1.5">

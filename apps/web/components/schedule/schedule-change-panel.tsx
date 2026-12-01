@@ -196,7 +196,7 @@ export function ScheduleChangePanel({
             mode === 'postpone'
               ? 'e.g. Postponed because the Secretary will be on an official tour.'
               : mode === 'cancel'
-                ? 'e.g. Cancelled due to the government holiday announced today.'
+                ? 'e.g. Cancelled due to the public holiday announced today.'
                 : 'e.g. The meeting will go ahead as originally planned.'
           }
         />

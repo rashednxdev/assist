@@ -343,7 +343,7 @@ export default function BooksAdminPage() {
         description={
           mode === 'book'
             ? 'Define book types, then add publications to the library.'
-            : 'Upload circulars and government orders with their order details, tags, checklist and notes.'
+            : 'Upload circulars and official orders with their order details, tags, checklist and notes.'
         }
         action={
           <Button asChild variant="outline" size="sm">
@@ -400,7 +400,7 @@ export default function BooksAdminPage() {
                     required
                     disabled={typeBusy}
                     value={typeForm.name}
-                    placeholder="Government Financial Rules"
+                    placeholder="General Financial Rules"
                     onChange={(e) =>
                       setTypeForm({
                         ...typeForm,
@@ -416,7 +416,7 @@ export default function BooksAdminPage() {
                     required
                     disabled={typeBusy}
                     value={typeForm.name_bn}
-                    placeholder="সরকারি আর্থিক বিধি"
+                    placeholder="সাধারণ আর্থিক বিধি"
                     onChange={(e) => setTypeForm({ ...typeForm, name_bn: e.target.value })}
                   />
                 </div>
@@ -428,7 +428,7 @@ export default function BooksAdminPage() {
                     required
                     disabled={typeBusy}
                     value={typeForm.code}
-                    placeholder="GOVT_RULES"
+                    placeholder="FIN_RULES"
                     onChange={(e) =>
                       setTypeForm({
                         ...typeForm,
@@ -455,7 +455,7 @@ export default function BooksAdminPage() {
                 <Input
                   disabled={typeBusy}
                   value={typeForm.description}
-                  placeholder="Official government financial and accounting rules"
+                  placeholder="Financial and accounting reference rules"
                   onChange={(e) => setTypeForm({ ...typeForm, description: e.target.value })}
                 />
               </div>

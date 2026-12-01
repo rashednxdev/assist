@@ -886,7 +886,7 @@ export default function ExamsAdminPage() {
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="dept-website">Website</Label>
-                      <Input id="dept-website" type="url" placeholder="https://example.gov.bd" value={deptForm.website} onChange={(e) => setDeptForm((f) => ({ ...f, website: e.target.value }))} />
+                      <Input id="dept-website" type="url" placeholder="https://example.com" value={deptForm.website} onChange={(e) => setDeptForm((f) => ({ ...f, website: e.target.value }))} />
                     </div>
                   </>
                 )}

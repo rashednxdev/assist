@@ -83,7 +83,7 @@ const TEMPLATES: Array<{ key: string; label: string; desc: string; icon: typeof 
   {
     key: 'holiday',
     label: 'Holiday / closure',
-    desc: 'Govt. holiday or office closure',
+    desc: 'Public holiday or office closure',
     icon: TreePalm,
     form: { kind: 'holiday', title: '', all_day: true, reminders: [1440] },
   },

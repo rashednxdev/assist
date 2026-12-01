@@ -592,7 +592,7 @@ export default function SalaryHelpAdminPage() {
                   <Input
                     value={circularForm.source_url}
                     onChange={(e) => setCircularForm({ ...circularForm, source_url: e.target.value })}
-                    placeholder="https://mof.gov.bd/..."
+                    placeholder="https://example.com/..."
                     required
                   />
                 </label>

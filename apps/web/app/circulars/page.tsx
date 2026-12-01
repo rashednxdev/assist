@@ -12,7 +12,7 @@ export default function CircularsPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#0a2f5b] sm:text-3xl">সর্বশেষ সংবাদ ও পরিপত্র</h1>
           <p className="mt-1 text-sm text-slate-600">
-            সরকারি পরিপত্র, আদেশ, এসআরও, গেজেট ও দপ্তর আদেশ — স্মারক নম্বর, বিষয়, মন্ত্রণালয় বা ট্যাগ দিয়ে খুঁজুন।
+            পরিপত্র, আদেশ, এসআরও, গেজেট ও দপ্তর আদেশ — স্মারক নম্বর, বিষয়, মন্ত্রণালয় বা ট্যাগ দিয়ে খুঁজুন।
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

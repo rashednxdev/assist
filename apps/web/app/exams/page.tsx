@@ -43,7 +43,7 @@ export default function ExamsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Examinations"
-        description="SAS, SRAS and other government accounts examinations."
+        description="SAS, SRAS and other departmental accounts examinations."
         action={
           isAdmin ? (
             <div className="flex gap-2">

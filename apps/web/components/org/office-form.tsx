@@ -218,7 +218,7 @@ export function OfficeForm({
           <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Contact</h3>
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Email" htmlFor="of-email">
-              <Input id="of-email" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} placeholder="office@example.gov.bd" />
+              <Input id="of-email" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} placeholder="office@example.com" />
             </Field>
             <Field label="Mobile" htmlFor="of-mobile">
               <Input id="of-mobile" value={form.mobile} onChange={(e) => set('mobile', e.target.value)} placeholder="01XXXXXXXXX" />
@@ -233,7 +233,7 @@ export function OfficeForm({
               <Input id="of-fax" value={form.fax} onChange={(e) => set('fax', e.target.value)} />
             </Field>
             <Field label="Web address" htmlFor="of-web">
-              <Input id="of-web" value={form.web_address} onChange={(e) => set('web_address', e.target.value)} placeholder="www.example.gov.bd" />
+              <Input id="of-web" value={form.web_address} onChange={(e) => set('web_address', e.target.value)} placeholder="www.example.com" />
             </Field>
           </div>
         </section>

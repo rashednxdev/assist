@@ -142,11 +142,11 @@ const LEGAL_DOCS: Record<LandingLocale, Record<LegalDocKey, LegalDocContent>> = 
         'ProAssist ওয়েব এবং মোবাইল অ্যাপ ব্যবহারের পূর্বে অনুগ্রহ করে নিচের শর্তাবলী মনোযোগ দিয়ে পড়ুন।',
       updatedLabel: 'কার্যকর ও হালনাগাদ: নভেম্বর ২০২৬',
       summary:
-        'ProAssist হলো সরকারি কর্মকর্তাদের পরীক্ষা প্রস্তুতি, বিধি-বিধান চর্চা এবং বেতন-পেনশন হিসাব সহজ করার একটি অধ্যয়ন-সহায়ক প্ল্যাটফর্ম (Developed by Bitnest Lab)। এটি কোনো সরকারি দপ্তরের অফিসিয়াল পোর্টাল বা আইনি পরামর্শ নয়।',
+        'ProAssist হলো কর্মকর্তা ও পেশাজীবীদের পরীক্ষা প্রস্তুতি, বিধি-বিধান চর্চা এবং বেতন-পেনশন হিসাব সহজ করার একটি অধ্যয়ন-সহায়ক প্ল্যাটফর্ম (Developed by Bitnest Lab)। এটি কোনো দাপ্তরিক বা প্রাতিষ্ঠানিক অফিসিয়াল পোর্টাল নয় এবং আইনি পরামর্শ প্রদান করে না।',
       highlights: [
         { label: 'প্ল্যাটফর্ম', value: 'ProAssist · Bitnest Lab' },
         { label: 'সেবার ধরন', value: 'শিক্ষামূলক ও পরীক্ষা প্রস্তুতি সহায়ক' },
-        { label: 'প্রযোজ্য আইন', value: 'গণপ্রজাতন্ত্রী বাংলাদেশ সরকার' },
+        { label: 'প্রযোজ্য আইন', value: 'বাংলাদেশের প্রচলিত আইন' },
       ],
       sections: [
         {
@@ -175,7 +175,7 @@ const LEGAL_DOCS: Record<LandingLocale, Record<LegalDocKey, LegalDocContent>> = 
           paragraphs: [
             'ProAssist-এ প্রদত্ত নোট, প্রশ্নোত্তর, মডেল টেস্ট, ভাইভা অনুশীলন এবং বেতন/পেনশন/যোগদানকাল ক্যালকুলেটর শুধুমাত্র শিক্ষাগত ও প্রস্তুতিমূলক সহায়তার জন্য তৈরি।',
           ],
-          note: 'চূড়ান্ত দাপ্তরিক সিদ্ধান্ত বা আর্থিক বিল দাখিলের ক্ষেত্রে সর্বদা বাংলাদেশ সরকারের সংশ্লিষ্ট গেজেট, প্রজ্ঞাপন, বিধি-বিধান ও কর্তৃপক্ষের অফিসিয়াল নির্দেশনাই চূড়ান্ত ও প্রামাণ্য হিসেবে গণ্য হবে।',
+          note: 'চূড়ান্ত দাপ্তরিক সিদ্ধান্ত বা আর্থিক বিল দাখিলের ক্ষেত্রে সর্বদা সংশ্লিষ্ট অফিসিয়াল গেজেট, প্রজ্ঞাপন, বিধি-বিধান ও কর্তৃপক্ষের নির্দেশনাই চূড়ান্ত ও প্রামাণ্য হিসেবে গণ্য হবে।',
         },
         {
           id: 'packages-payments',
@@ -399,7 +399,7 @@ const LEGAL_DOCS: Record<LandingLocale, Record<LegalDocKey, LegalDocContent>> = 
         'Please read these terms carefully before registering or using the ProAssist web and mobile platform.',
       updatedLabel: 'Effective & updated: November 2026',
       summary:
-        'ProAssist is a study and productivity companion built for government officers (Developed by Bitnest Lab). It provides exam preparation materials, rules references, and calculation utilities, and does not constitute an official government portal or legal advice.',
+        'ProAssist is a study and productivity companion built for officers and professionals (Developed by Bitnest Lab). It provides exam preparation materials, rules references, and calculation utilities, and does not constitute an official institutional portal or legal advice.',
       highlights: [
         { label: 'Platform', value: 'ProAssist · Bitnest Lab' },
         { label: 'Nature', value: 'Educational & Exam Prep Aid' },
@@ -432,7 +432,7 @@ const LEGAL_DOCS: Record<LandingLocale, Record<LegalDocKey, LegalDocContent>> = 
           paragraphs: [
             'All study notes, question banks, model tests, mock viva sessions, and salary, pension, and joining-period calculators on ProAssist are compiled for educational and preparation convenience.',
           ],
-          note: 'Official Bangladesh government gazettes, circulars, financial rules, and departmental orders always remain the sole authoritative source for formal decisions and official bill submissions.',
+          note: 'Official published gazettes, circulars, financial rules, and departmental orders always remain the sole authoritative source for formal decisions and official bill submissions.',
         },
         {
           id: 'packages-payments',
@@ -871,13 +871,13 @@ export interface AboutPageContent {
 const ABOUT_CONTENT: Record<LandingLocale, AboutPageContent> = {
   bn: {
     badge: 'আমাদের সম্পর্কে',
-    title: 'সরকারি কর্মকর্তাদের জন্য আধুনিক অধ্যয়ন ও কর্মসহায়ক',
+    title: 'কর্মকর্তা ও পেশাজীবীদের জন্য আধুনিক অধ্যয়ন ও কর্মসহায়ক',
     subtitle:
       'ProAssist তৈরি করা হয়েছে বিধি-বিধানের সহজ অনুসন্ধান, বিভাগীয় ও পদোন্নতি পরীক্ষার সুশৃঙ্খল প্রস্তুতি এবং দৈনন্দিন বেতন-পেনশন হিসাব এক জায়গায় আনার জন্য।',
     updatedLabel: 'Developed by Bitnest Lab · www.proassistbd.com',
     missionHeading: 'জটিল বিধি ও হিসাবকে সহজ, দ্রুত এবং হাতের নাগালে আনার লক্ষ্য',
     missionParagraphs: [
-      'সরকারি চাকরির পরীক্ষা প্রস্তুতি ও আর্থিক বিধি-বিধান চর্চায় নির্ভরযোগ্য তথ্য ও প্রাসঙ্গিক উদাহরণ একসাথে খুঁজে পাওয়া প্রায়ই সময়সাপেক্ষ। ProAssist সেই শূন্যস্থান পূরণে কাজ করছে।',
+      'চাকরির পদোন্নতি ও বিভাগীয় পরীক্ষা প্রস্তুতি এবং আর্থিক বিধি-বিধান চর্চায় নির্ভরযোগ্য তথ্য ও প্রাসঙ্গিক উদাহরণ একসাথে খুঁজে পাওয়া প্রায়ই সময়সাপেক্ষ। ProAssist সেই শূন্যস্থান পূরণে কাজ করছে।',
       'ওয়েব এবং মোবাইল অ্যাপ—উভয় মাধ্যমেই কর্মকর্তারা অধ্যায়ভিত্তিক প্রশ্নব্যাংক, মডেল টেস্ট, মক ভাইভা, অভিজ্ঞ মেন্টরদের লাইভ ক্লাস এবং T.R. ফরমসহ নির্ভুল ক্যালকুলেটর টুল ব্যবহার করতে পারেন।',
     ],
     facts: [
@@ -923,7 +923,7 @@ const ABOUT_CONTENT: Record<LandingLocale, AboutPageContent> = {
       },
       {
         title: 'দাপ্তরিক সূত্রের প্রতি শ্রদ্ধা',
-        body: 'ProAssist একটি অধ্যয়ন-সহায়ক মাধ্যম; চূড়ান্ত দাপ্তরিক সিদ্ধান্তে সর্বদা বাংলাদেশ সরকারের গেজেট ও প্রজ্ঞাপনই প্রামাণ্য হিসেবে অনুসরণের পরামর্শ দেওয়া হয়।',
+        body: 'ProAssist একটি অধ্যয়ন-সহায়ক মাধ্যম; চূড়ান্ত দাপ্তরিক সিদ্ধান্তে সর্বদা সংশ্লিষ্ট অফিসিয়াল গেজেট ও প্রজ্ঞাপনই প্রামাণ্য হিসেবে অনুসরণের পরামর্শ দেওয়া হয়।',
       },
       {
         title: 'তথ্যের গোপনীয়তা প্রথম',
@@ -936,7 +936,7 @@ const ABOUT_CONTENT: Record<LandingLocale, AboutPageContent> = {
   },
   en: {
     badge: 'About ProAssist',
-    title: 'A focused study and calculation companion for government officers',
+    title: 'A focused study and calculation companion for officers & professionals',
     subtitle:
       'ProAssist brings structured rules references, departmental and promotion exam preparation, and everyday salary & pension utilities into one clear workspace.',
     updatedLabel: 'Developed by Bitnest Lab · www.proassistbd.com',
@@ -988,7 +988,7 @@ const ABOUT_CONTENT: Record<LandingLocale, AboutPageContent> = {
       },
       {
         title: 'Respect for official sources',
-        body: 'ProAssist is strictly a study aid; official government gazettes, circulars, and departmental orders always remain the final authority.',
+        body: 'ProAssist is strictly a study aid; official published gazettes, circulars, and departmental orders always remain the final authority.',
       },
       {
         title: 'Privacy by default',

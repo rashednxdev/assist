@@ -105,7 +105,7 @@ function TrFormPaper() {
         <span>টি, আর, ফরম নং ১৩</span>
         <span>[এস, আর, ১৩৯ (১) দ্রষ্টব্য]</span>
       </div>
-      <p className="mt-1 text-center text-[11px] font-bold">গেজেটেড সরকারি কর্মকর্তার বেতন বিল</p>
+      <p className="mt-1 text-center text-[11px] font-bold">গেজেটেড কর্মকর্তার বেতন বিল</p>
       <p className="text-center text-[8.5px] text-slate-500">জুলাই – সেপ্টেম্বর ২০২৬</p>
       <table className="mt-2 w-full border-collapse text-[8.5px]">
         <thead>

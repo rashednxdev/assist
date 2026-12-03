@@ -26,6 +26,7 @@ import {
   showPartsList,
   type PaperQuestionRow,
 } from '@/lib/paper-display';
+import { richToPlain } from '@ibas/shared-types';
 
 interface ComposeData {
   paper: {
@@ -125,7 +126,7 @@ function renderQuestionRow(
               <li key={part.id} className="flex flex-wrap items-center gap-x-1.5">
                 <span className="font-semibold">{toBanglaDigits(part.part_label)}</span>
                 <QuestionLink paperId={paperId} questionId={part.question_id} className="min-w-0 flex-1">
-                  {part.question?.body_en ?? ''}
+                  {richToPlain(part.question?.body_en ?? '')}
                 </QuestionLink>
                 <span className="ml-auto flex shrink-0 items-center gap-1.5">
                   <RatingIndicator evaluation={evalMap.get(part.question_id)} />

@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { ExternalLink, Link2, Unlink, X } from 'lucide-react';
 import { BOOK_LANGUAGES, OPTION_KEYS, QUESTION_DIFFICULTIES } from '@ibas/shared-constants';
 import type { ComparisonTable, ExplanationSection } from '@ibas/shared-types';
-import { emptyComparisonTable } from '@ibas/shared-types';
+import { emptyComparisonTable, richTextIsEmpty, richToPlain, toRichEditorValue } from '@ibas/shared-types';
+import { RichEditor } from '@/components/ui/rich-editor';
 import { apiFetch } from '@/lib/api-client';
 import {
   QuestionBookLinksEditor,
@@ -239,7 +240,9 @@ export function QuestionEditor({
   const isShortNote = value.question_type_code === 'SHORT_NOTE';
   const isDifferences = value.question_type_code === 'DIFFERENCES';
   const isTextAnswer = !value.has_options;
-  const questionText = value.body_bn || value.body_en;
+  const storedQuestion = value.body_bn || value.body_en;
+  /** Plain text of the question, used for the similar-question check. */
+  const questionText = richToPlain(storedQuestion);
 
   useEffect(() => {
     const text = questionText.trim();
@@ -358,16 +361,18 @@ export function QuestionEditor({
         <CardContent className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="body_bn">Question *</Label>
-            <textarea
-              id="body_bn"
-              required
-              rows={3}
-              value={questionText}
-              onChange={(e) => {
-                const text = e.target.value;
-                patch({ body_bn: text, body_en: text });
-              }}
-              className="flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+            <p className="text-xs text-muted">
+              Bold, italic, subscript/superscript, fractions, accounting symbols (Σ) and tables (T-accounts, journals) are
+              all supported. Learners see exactly this on the website and in the app.
+            </p>
+            <RichEditor
+              value={toRichEditorValue(storedQuestion)}
+              onChange={(html) => patch({ body_bn: html, body_en: html })}
+              placeholder="Type the question…"
+              minHeight={140}
+              disabled={busy}
+              compact
+              math
             />
             {(similarLoading || similarQuestions.length > 0) && (
               <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-3 dark:border-amber-900/50 dark:bg-amber-950/20">
@@ -516,10 +521,14 @@ export function QuestionEditor({
                     <span className="text-xs text-primary">Correct answer</span>
                   )}
                 </div>
-                <Input
-                  placeholder="Option text"
-                  value={opt.option_text_en}
-                  onChange={(e) => updateOption(opt.option_key, 'option_text_en', e.target.value)}
+                <RichEditor
+                  value={toRichEditorValue(opt.option_text_en)}
+                  onChange={(html) => updateOption(opt.option_key, 'option_text_en', html)}
+                  placeholder={`Option ${opt.option_key.toUpperCase()}`}
+                  minHeight={56}
+                  disabled={busy}
+                  compact
+                  math
                 />
               </div>
             ))}
@@ -575,6 +584,7 @@ export function QuestionEditor({
             </p>
             <ExplanationSectionsEditor
               sections={value.model_answer_sections}
+              rich
               onChange={(model_answer_sections) => patch({ model_answer_sections })}
               disabled={busy || Boolean(!questionId && value.mother_question_id)}
             />
@@ -599,6 +609,7 @@ export function QuestionEditor({
               </div>
               <ExplanationSectionsEditor
                 sections={value.explanation_sections}
+                rich
                 onChange={(explanation_sections) => patch({ explanation_sections })}
                 disabled={busy}
               />
@@ -626,8 +637,9 @@ export function QuestionEditor({
 }
 
 export function validateQuestionForm(form: QuestionFormValues): string | null {
+  if (richTextIsEmpty(form.body_bn || form.body_en)) return 'Question text is required';
   if (form.question_type_code === 'MCQ') {
-    const options = form.options.filter((o) => o.option_text_en.trim());
+    const options = form.options.filter((o) => !richTextIsEmpty(o.option_text_en));
     if (options.length < 2) return 'MCQ questions need at least two answer options with text';
     if (!options.some((o) => o.option_key === form.correct_option_key)) {
       return 'Select the correct MCQ answer';
@@ -674,7 +686,7 @@ export function questionFormToPayload(
     payload.explanation_sections = form.explanation_sections;
   } else if (form.question_type_code === 'MCQ') {
     payload.options = form.options
-      .filter((o) => o.option_text_en.trim())
+      .filter((o) => !richTextIsEmpty(o.option_text_en))
       .map((o) => ({
         option_key: o.option_key,
         option_text_en: o.option_text_en.trim(),

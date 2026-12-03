@@ -1,4 +1,5 @@
 import { insertBookListMarkerLineBreaks } from '@ibas/shared-constants';
+import { isRichText, richTextIsEmpty, sanitizeRichHtml } from '@ibas/shared-types';
 
 type LineAlign = 'justify' | 'center' | 'rightHalf' | 'rule' | 'ruleRightHalf';
 
@@ -152,6 +153,16 @@ export function MarkupText({
   className?: string;
 }) {
   if (!text?.trim()) return null;
+  // Text written in the rich editor (bold, sub/superscripts, fractions, tables…).
+  if (isRichText(text)) {
+    if (richTextIsEmpty(text)) return null;
+    return (
+      <div
+        className={`rich-content question-rich max-w-none overflow-x-auto ${className}`.trim()}
+        dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(text) }}
+      />
+    );
+  }
   const plain = insertBookListMarkerLineBreaks(text.trim(), '\n');
 
   const needsMarkup =

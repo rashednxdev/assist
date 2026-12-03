@@ -22,6 +22,7 @@ import {
   type ComposerBankTypeOption,
 } from './composer-bank-filters';
 import { ReviewStatusBadge, type ReviewStatus } from '@/components/questions/review-status';
+import { richToPlain } from '@ibas/shared-types';
 
 export interface QuestionBrief {
   id: string;
@@ -144,7 +145,8 @@ function showPartsList(pq: PaperQuestionRow) {
   return pq.parts.length > 1;
 }
 
-function truncate(text: string, len = 120) {
+function truncate(source: string, len = 120) {
+  const text = richToPlain(source);
   return text.length > len ? `${text.slice(0, len)}…` : text;
 }
 

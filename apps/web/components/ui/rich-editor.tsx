@@ -19,6 +19,7 @@ import {
   Minus,
   Quote,
   Redo2,
+  Sigma,
   Strikethrough,
   Subscript,
   Superscript,
@@ -93,6 +94,18 @@ function clamp(n: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.round(n)));
 }
 
+/** Symbols for accounting and general maths, grouped for the Σ palette. */
+const MATH_GROUPS: Array<{ label: string; items: string[] }> = [
+  { label: 'Currency', items: ['৳', '$', '€', '£', '₹', '¢', '%', '‰'] },
+  { label: 'Operators', items: ['×', '÷', '±', '−', '=', '≠', '≈', '<', '>', '≤', '≥'] },
+  { label: 'Math', items: ['√', '∑', '∞', 'π', 'Δ', '°', '′', '″', '∴', '∵', '→', '⇒', '←', '↔'] },
+  { label: 'Fractions', items: ['½', '⅓', '⅔', '¼', '¾', '⅛', '⅜', '⅝', '⅞'] },
+  { label: 'Powers', items: ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹', '₀', '₁', '₂', '₃'] },
+];
+
+/** Short accounting terms that are quick to drop into a journal entry or formula. */
+const ACCOUNTING_SNIPPETS = ['Dr.', 'Cr.', 'A/c', 'To', 'By', 'Rs.', 'Tk.', 'L.F.'];
+
 /**
  * Full rich text editor: headings, bold/italic/underline, colors, alignment, bullet and numbered
  * lists, quotes, links, tables (rows, columns, merge, header row), HTML source view and full-screen mode.
@@ -104,12 +117,18 @@ export function RichEditor({
   placeholder = 'Write here…',
   minHeight = 220,
   disabled = false,
+  compact = false,
+  math = false,
 }: {
   value: string;
   onChange: (html: string) => void;
   placeholder?: string;
   minHeight?: number;
   disabled?: boolean;
+  /** Short toolbar for options and answer parts: bold, italic, sub/superscript, lists and tables. */
+  compact?: boolean;
+  /** Adds the Σ palette: accounting terms, maths symbols and stacked-style fractions. */
+  math?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const emitted = useRef<string | null>(null);
@@ -124,6 +143,9 @@ export function RichEditor({
   const [source, setSource] = useState(false);
   const [sourceText, setSourceText] = useState('');
   const [expanded, setExpanded] = useState(false);
+  const [mathOpen, setMathOpen] = useState(false);
+  const [fracNum, setFracNum] = useState('');
+  const [fracDen, setFracDen] = useState('');
   const [textColor, setTextColor] = useState('#0a2f5b');
   const [markColor, setMarkColor] = useState('#fff3a3');
 
@@ -197,6 +219,21 @@ export function RichEditor({
     if (!kept) return;
     run('createLink', kept);
     setLinkOpen(false);
+  }
+
+  function insertSymbol(text: string) {
+    run('insertText', text);
+  }
+
+  /** Diagonal fraction: small raised numerator, fraction slash, small lowered denominator. */
+  function insertFraction() {
+    const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const num = fracNum.trim();
+    const den = fracDen.trim();
+    if (!num || !den) return;
+    run('insertHTML', `<sup>${esc(num)}</sup>⁄<sub>${esc(den)}</sub>&nbsp;`);
+    setFracNum('');
+    setFracDen('');
   }
 
   function insertTable() {
@@ -404,25 +441,29 @@ export function RichEditor({
         )}
       >
         <div className="flex flex-wrap items-center gap-0.5 border-b border-[#d7e4ee] bg-[#f4f9fd] px-1.5 py-1">
-          <select
-            aria-label="Text style"
-            disabled={off}
-            value=""
-            onChange={(event) => {
-              if (event.target.value) formatBlock(event.target.value);
-            }}
-            className="h-8 rounded-md border border-[#d7e4ee] bg-white px-1.5 text-xs font-semibold text-[#0a2f5b] disabled:opacity-40"
-          >
-            <option value="">Style</option>
-            <option value="p">Paragraph</option>
-            <option value="h1">Heading 1</option>
-            <option value="h2">Heading 2</option>
-            <option value="h3">Heading 3</option>
-            <option value="h4">Heading 4</option>
-            <option value="blockquote">Quote</option>
-            <option value="pre">Code block</option>
-          </select>
-          <Sep />
+          {compact ? null : (
+            <>
+              <select
+                aria-label="Text style"
+                disabled={off}
+                value=""
+                onChange={(event) => {
+                  if (event.target.value) formatBlock(event.target.value);
+                }}
+                className="h-8 rounded-md border border-[#d7e4ee] bg-white px-1.5 text-xs font-semibold text-[#0a2f5b] disabled:opacity-40"
+              >
+                <option value="">Style</option>
+                <option value="p">Paragraph</option>
+                <option value="h1">Heading 1</option>
+                <option value="h2">Heading 2</option>
+                <option value="h3">Heading 3</option>
+                <option value="h4">Heading 4</option>
+                <option value="blockquote">Quote</option>
+                <option value="pre">Code block</option>
+              </select>
+              <Sep />
+            </>
+          )}
           <Tb title="Bold (Ctrl+B)" disabled={off} onClick={() => run('bold')}>
             <Bold className="h-3.5 w-3.5" />
           </Tb>
@@ -438,9 +479,25 @@ export function RichEditor({
           <Tb title="Subscript" disabled={off} onClick={() => run('subscript')}>
             <Subscript className="h-3.5 w-3.5" />
           </Tb>
-          <Tb title="Superscript" disabled={off} onClick={() => run('superscript')}>
+          <Tb title="Superscript (x²)" disabled={off} onClick={() => run('superscript')}>
             <Superscript className="h-3.5 w-3.5" />
           </Tb>
+          {math ? (
+            <Tb
+              title="Maths & accounting symbols, fractions"
+              disabled={off}
+              active={mathOpen}
+              onClick={() => {
+                setLinkOpen(false);
+                setTableOpen(false);
+                setMathOpen((open) => !open);
+              }}
+            >
+              <Sigma className="h-3.5 w-3.5" />
+            </Tb>
+          ) : null}
+          {compact ? null : (
+          <>
           <label
             title="Text color"
             className={cn(
@@ -497,39 +554,47 @@ export function RichEditor({
             <AlignJustify className="h-3.5 w-3.5" />
           </Tb>
           <Sep />
+          </>
+          )}
           <Tb title="Bulleted list" disabled={off} onClick={() => run('insertUnorderedList')}>
             <List className="h-3.5 w-3.5" />
           </Tb>
           <Tb title="Numbered list" disabled={off} onClick={() => run('insertOrderedList')}>
             <ListOrdered className="h-3.5 w-3.5" />
           </Tb>
-          <Tb title="Quote" disabled={off} onClick={() => formatBlock('blockquote')}>
-            <Quote className="h-3.5 w-3.5" />
-          </Tb>
-          <Tb title="Horizontal line" disabled={off} onClick={() => run('insertHorizontalRule')}>
-            <Minus className="h-3.5 w-3.5" />
-          </Tb>
-          <Sep />
+          {compact ? null : (
+            <>
+              <Tb title="Quote" disabled={off} onClick={() => formatBlock('blockquote')}>
+                <Quote className="h-3.5 w-3.5" />
+              </Tb>
+              <Tb title="Horizontal line" disabled={off} onClick={() => run('insertHorizontalRule')}>
+                <Minus className="h-3.5 w-3.5" />
+              </Tb>
+              <Sep />
+              <Tb
+                title="Insert link"
+                disabled={off}
+                active={linkOpen}
+                onClick={() => {
+                  setTableOpen(false);
+                  setMathOpen(false);
+                  setLinkOpen((open) => !open);
+                }}
+              >
+                <Link2 className="h-3.5 w-3.5" />
+              </Tb>
+              <Tb title="Remove link" disabled={off} onClick={() => run('unlink')}>
+                <Unlink className="h-3.5 w-3.5" />
+              </Tb>
+            </>
+          )}
           <Tb
-            title="Insert link"
-            disabled={off}
-            active={linkOpen}
-            onClick={() => {
-              setTableOpen(false);
-              setLinkOpen((open) => !open);
-            }}
-          >
-            <Link2 className="h-3.5 w-3.5" />
-          </Tb>
-          <Tb title="Remove link" disabled={off} onClick={() => run('unlink')}>
-            <Unlink className="h-3.5 w-3.5" />
-          </Tb>
-          <Tb
-            title="Insert table"
+            title="Insert table (T-account, journal, ledger)"
             disabled={off}
             active={tableOpen}
             onClick={() => {
               setLinkOpen(false);
+              setMathOpen(false);
               setTableOpen((open) => !open);
             }}
           >
@@ -546,9 +611,11 @@ export function RichEditor({
             <Redo2 className="h-3.5 w-3.5" />
           </Tb>
           <span className="ml-auto flex items-center gap-0.5">
-            <Tb title={source ? 'Back to visual editor' : 'Edit HTML source'} disabled={disabled} active={source} onClick={toggleSource}>
-              <Code2 className="h-3.5 w-3.5" />
-            </Tb>
+            {compact ? null : (
+              <Tb title={source ? 'Back to visual editor' : 'Edit HTML source'} disabled={disabled} active={source} onClick={toggleSource}>
+                <Code2 className="h-3.5 w-3.5" />
+              </Tb>
+            )}
             <Tb
               title={expanded ? 'Exit full screen' : 'Full screen'}
               onClick={() => setExpanded((v) => !v)}
@@ -574,6 +641,75 @@ export function RichEditor({
             <Tb title="Split merged cell" onClick={splitCell} className="px-2">Split</Tb>
             <Sep />
             <Tb title="Delete table" onClick={deleteTable} className="px-2 text-rose-700">Del table</Tb>
+          </div>
+        ) : null}
+
+        {math && mathOpen && !off ? (
+          <div className="space-y-2 border-b border-[#d7e4ee] bg-white px-3 py-2 text-xs text-[#0a2f5b]">
+            <div className="flex flex-wrap items-end gap-2">
+              <span className="font-bold">Fraction</span>
+              <input
+                aria-label="Numerator"
+                placeholder="Top"
+                value={fracNum}
+                onChange={(event) => setFracNum(event.target.value)}
+                className="h-8 w-28 rounded-md border border-[#d7e4ee] px-2 text-sm outline-none focus:border-[#1566b8]"
+              />
+              <span className="pb-1 text-base font-semibold">⁄</span>
+              <input
+                aria-label="Denominator"
+                placeholder="Bottom"
+                value={fracDen}
+                onChange={(event) => setFracDen(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    insertFraction();
+                  }
+                }}
+                className="h-8 w-28 rounded-md border border-[#d7e4ee] px-2 text-sm outline-none focus:border-[#1566b8]"
+              />
+              <button
+                type="button"
+                className="rounded-md bg-[#1566b8] px-3 py-1.5 font-semibold text-white hover:bg-[#0f5294] disabled:opacity-50"
+                disabled={!fracNum.trim() || !fracDen.trim()}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={insertFraction}
+              >
+                Insert fraction
+              </button>
+              <span className="text-[11px] text-slate-500">e.g. top “Cost − Residual”, bottom “Life”</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="mr-1 font-bold">Accounting</span>
+              {ACCOUNTING_SNIPPETS.map((snippet) => (
+                <button
+                  key={snippet}
+                  type="button"
+                  className="h-7 rounded-md border border-[#d7e4ee] bg-[#f4f9fd] px-2 font-semibold hover:bg-[#eaf4fc]"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => insertSymbol(snippet)}
+                >
+                  {snippet}
+                </button>
+              ))}
+            </div>
+            {MATH_GROUPS.map((group) => (
+              <div key={group.label} className="flex flex-wrap items-center gap-1">
+                <span className="mr-1 w-16 font-bold">{group.label}</span>
+                {group.items.map((symbol) => (
+                  <button
+                    key={symbol}
+                    type="button"
+                    className="h-7 min-w-7 rounded-md border border-[#d7e4ee] bg-white px-1.5 text-sm hover:bg-[#eaf4fc]"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => insertSymbol(symbol)}
+                  >
+                    {symbol}
+                  </button>
+                ))}
+              </div>
+            ))}
           </div>
         ) : null}
 

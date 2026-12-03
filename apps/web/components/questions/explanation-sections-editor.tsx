@@ -2,7 +2,8 @@
 
 import { Plus, Trash2, Table2, ListChecks } from 'lucide-react';
 import type { ExplanationSection } from '@ibas/shared-types';
-import { emptyExplanationSection, emptyExplanationSubsection, emptyComparisonTable } from '@ibas/shared-types';
+import { emptyExplanationSection, emptyExplanationSubsection, emptyComparisonTable, toRichEditorValue } from '@ibas/shared-types';
+import { RichEditor } from '@/components/ui/rich-editor';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,9 +14,53 @@ interface ExplanationSectionsEditorProps {
   sections: ExplanationSection[];
   onChange: (sections: ExplanationSection[]) => void;
   disabled?: boolean;
+  /** Details and notes use the rich editor (formatting, sub/superscripts, fractions, tables). */
+  rich?: boolean;
 }
 
-export function ExplanationSectionsEditor({ sections, onChange, disabled }: ExplanationSectionsEditorProps) {
+/** A details / note box: plain textarea, or the compact rich editor with the maths palette. */
+function TextBox({
+  rich,
+  value,
+  onChange,
+  disabled,
+  placeholder,
+  minHeight,
+}: {
+  rich: boolean;
+  value: string;
+  onChange: (text: string) => void;
+  disabled?: boolean;
+  placeholder: string;
+  minHeight: number;
+}) {
+  if (rich) {
+    return (
+      <RichEditor
+        value={toRichEditorValue(value)}
+        onChange={onChange}
+        placeholder={placeholder}
+        minHeight={minHeight}
+        disabled={disabled}
+        compact
+        math
+      />
+    );
+  }
+  return (
+    <textarea
+      disabled={disabled}
+      rows={3}
+      value={value}
+      placeholder={placeholder}
+      onChange={(e) => onChange(e.target.value)}
+      className="ibas-textarea"
+      style={{ minHeight }}
+    />
+  );
+}
+
+export function ExplanationSectionsEditor({ sections, onChange, disabled, rich = false }: ExplanationSectionsEditorProps) {
   function updateSection(index: number, patch: Partial<ExplanationSection>) {
     onChange(sections.map((section, i) => (i === index ? { ...section, ...patch } : section)));
   }
@@ -88,25 +133,25 @@ export function ExplanationSectionsEditor({ sections, onChange, disabled }: Expl
 
           <div className="space-y-1.5">
             <Label>Details</Label>
-            <textarea
+            <TextBox
+              rich={rich}
               disabled={disabled}
-              rows={3}
               value={section.details ?? ''}
               placeholder="Main explanation for this title"
-              onChange={(e) => updateSection(sectionIndex, { details: e.target.value })}
-              className="ibas-textarea min-h-[88px]"
+              minHeight={rich ? 120 : 88}
+              onChange={(details) => updateSection(sectionIndex, { details })}
             />
           </div>
 
           <div className="space-y-1.5">
             <Label>Note</Label>
-            <textarea
+            <TextBox
+              rich={rich}
               disabled={disabled}
-              rows={2}
               value={section.note ?? ''}
               placeholder="Optional note for this title"
-              onChange={(e) => updateSection(sectionIndex, { note: e.target.value })}
-              className="ibas-textarea min-h-[72px]"
+              minHeight={rich ? 64 : 72}
+              onChange={(note) => updateSection(sectionIndex, { note })}
             />
           </div>
 
@@ -242,25 +287,25 @@ export function ExplanationSectionsEditor({ sections, onChange, disabled }: Expl
 
                 <div className="space-y-1.5">
                   <Label>Details</Label>
-                  <textarea
+                  <TextBox
+                    rich={rich}
                     disabled={disabled}
-                    rows={2}
                     value={sub.details ?? ''}
                     placeholder="Details for this sub-title"
-                    onChange={(e) => updateSubsection(sectionIndex, subIndex, { details: e.target.value })}
-                    className="ibas-textarea min-h-[72px] text-sm"
+                    minHeight={rich ? 90 : 72}
+                    onChange={(details) => updateSubsection(sectionIndex, subIndex, { details })}
                   />
                 </div>
 
                 <div className="space-y-1.5">
                   <Label>Note</Label>
-                  <textarea
+                  <TextBox
+                    rich={rich}
                     disabled={disabled}
-                    rows={2}
                     value={sub.note ?? ''}
                     placeholder="Optional note"
-                    onChange={(e) => updateSubsection(sectionIndex, subIndex, { note: e.target.value })}
-                    className="ibas-textarea min-h-[64px] text-sm"
+                    minHeight={rich ? 56 : 64}
+                    onChange={(note) => updateSubsection(sectionIndex, subIndex, { note })}
                   />
                 </div>
               </div>
@@ -276,3 +321,4 @@ export function ExplanationSectionsEditor({ sections, onChange, disabled }: Expl
     </div>
   );
 }
+

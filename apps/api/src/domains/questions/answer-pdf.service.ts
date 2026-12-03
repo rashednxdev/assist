@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import PDFDocument from 'pdfkit';
 import {
+  isRichText,
+  richToPlain,
   hasComparisonTableContent,
   hasProcessContent,
   mergeComparisonIntoModelAnswerSections,
@@ -70,6 +72,14 @@ function canvasFont(bold: boolean, fontSizePt: number): string {
 
 function stripMarkup(raw?: string | null): string {
   if (!raw) return '';
+  // Rich (HTML) text: reduce it to plain lines. Legacy `*bold*` / `//` markup rules must not run on it.
+  if (isRichText(String(raw))) {
+    return richToPlain(String(raw))
+      .replace(/[\u00a0\u200b\ufeff]/g, ' ')
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
   return String(raw)
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/gi, ' ')

@@ -1,3 +1,5 @@
+import { isRichText, richToPlain } from '@ibas/shared-types';
+
 export function cleanBookLabel(value?: string | null) {
   return (value ?? '')
     .trim()
@@ -46,7 +48,9 @@ export function subRuleHeading(st: { rule_number?: string; name?: string }) {
 
 export function stripHtml(html?: string) {
   if (!html?.trim()) return '';
-  return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  // Rich question text (HTML from the web editor): sub/superscripts become Unicode, entities decode.
+  const base = isRichText(html) ? richToPlain(html) : html;
+  return base.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 export function bookNavTitle(name: string, maxLength = 15) {

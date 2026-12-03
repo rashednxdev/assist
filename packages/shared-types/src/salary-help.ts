@@ -338,9 +338,23 @@ const RICH_HTML_TAGS = new Set([
   'li',
   'a',
   'blockquote',
+  'mark',
+  'h5',
+  'h6',
+  'table',
+  'thead',
+  'tbody',
+  'tfoot',
+  'tr',
+  'th',
+  'td',
+  'caption',
 ]);
 
 const VOID_HTML_TAGS = new Set(['br', 'hr']);
+
+const SAFE_COLOR =
+  /^(#[0-9a-f]{3,8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(,\s*[\d.]+\s*)?\)|[a-z]{3,20})$/i;
 
 function decodeHtmlEntities(value: string): string {
   return value
@@ -376,9 +390,19 @@ function safeRichHref(raw: string): string {
   return '';
 }
 
-function safeTextAlign(raw: string): string {
-  const align = /text-align\s*:\s*(left|center|right|justify)/i.exec(raw)?.[1];
-  return align ? `text-align:${align.toLowerCase()}` : '';
+/** Keeps text-align, color and background-color; everything else in `style` is dropped. */
+function safeStyle(raw: string): string {
+  const out: string[] = [];
+  for (const decl of raw.split(';')) {
+    const idx = decl.indexOf(':');
+    if (idx < 0) continue;
+    const prop = decl.slice(0, idx).trim().toLowerCase();
+    const val = decl.slice(idx + 1).trim();
+    if (!val) continue;
+    if (prop === 'text-align' && /^(left|center|right|justify)$/i.test(val)) out.push(`text-align:${val.toLowerCase()}`);
+    else if ((prop === 'color' || prop === 'background-color') && SAFE_COLOR.test(val)) out.push(`${prop}:${val}`);
+  }
+  return out.join(';');
 }
 
 function readHtmlAttrs(source: string): Array<[string, string]> {
@@ -397,8 +421,13 @@ function cleanRichAttrs(tag: string, source: string): string {
   const parts: string[] = [];
   for (const [name, value] of readHtmlAttrs(source)) {
     if (name === 'style') {
-      const align = safeTextAlign(value);
-      if (align) parts.push(`style="${align}"`);
+      const style = safeStyle(value);
+      if (style) parts.push(`style="${style}"`);
+      continue;
+    }
+    if ((tag === 'td' || tag === 'th') && (name === 'colspan' || name === 'rowspan')) {
+      const n = Number.parseInt(value, 10);
+      if (Number.isFinite(n) && n > 1 && n <= 50) parts.push(`${name}="${n}"`);
       continue;
     }
     if (tag === 'a' && name === 'href') {

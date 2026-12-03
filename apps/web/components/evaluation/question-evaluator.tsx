@@ -6,6 +6,7 @@ import { apiFetch } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/alert';
 import { ProgressSummary } from './progress-summary';
+import { richToPlain } from '@ibas/shared-types';
 
 interface PracticeStem {
   id: string;
@@ -125,7 +126,7 @@ export function QuestionEvaluator({ questionId, onUpdated }: QuestionEvaluatorPr
                   className="mt-1"
                 />
                 <span>
-                  <strong className="uppercase">{opt.option_key}.</strong> {opt.option_text_en}
+                  <strong className="uppercase">{opt.option_key}.</strong> {richToPlain(opt.option_text_en)}
                 </span>
               </label>
             ))}

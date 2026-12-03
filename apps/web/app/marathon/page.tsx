@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Alert } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
+import { richToPlain } from '@ibas/shared-types';
 
 interface ExplanationSection {
   title?: string;
@@ -239,7 +240,7 @@ export default function MarathonReviewPage() {
                         {it.number}
                       </span>
                       <span className="flex-1 text-sm font-medium leading-relaxed">
-                        {it.body_bn?.trim() || it.body_en}
+                        {richToPlain(it.body_bn?.trim() || it.body_en)}
                       </span>
                       <span className={cn('text-xs font-semibold', open ? 'text-muted' : 'text-primary')}>
                         {open ? 'Hide' : 'Answer'}

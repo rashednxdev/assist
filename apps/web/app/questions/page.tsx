@@ -43,6 +43,7 @@ import { Alert } from '@/components/ui/alert';
 import { EmptyState } from '@/components/shared/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { QuestionBankLearner } from '@/components/questions/question-bank-learner';
+import { richToPlain } from '@ibas/shared-types';
 
 interface QuestionType {
   id: string;
@@ -375,7 +376,8 @@ export default function QuestionsPage() {
   async function moveToTrash(item: QuestionItem, e: React.MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
-    const label = item.body_en.slice(0, 60) + (item.body_en.length > 60 ? '…' : '');
+    const plainBody = richToPlain(item.body_en);
+    const label = plainBody.slice(0, 60) + (plainBody.length > 60 ? '…' : '');
     if (!confirmDelete(label)) return;
     setListErr('');
     setListMsg('');
@@ -1055,7 +1057,7 @@ export default function QuestionsPage() {
                         className="h-4 w-4 shrink-0 rounded border-input"
                         checked={selected}
                         onChange={() => toggleSelect(item.id)}
-                        aria-label={`Select question ${item.body_en.slice(0, 40)}`}
+                        aria-label={`Select question ${richToPlain(item.body_en).slice(0, 40)}`}
                       />
                     )}
                     <div className="min-w-0 flex-1">
@@ -1068,7 +1070,7 @@ export default function QuestionsPage() {
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="font-medium text-foreground group-hover:text-primary">
-                            {item.body_en}
+                            {richToPlain(item.body_en)}
                           </div>
                           <div className="mt-2 flex flex-wrap gap-1.5">
                             <Badge variant="outline">

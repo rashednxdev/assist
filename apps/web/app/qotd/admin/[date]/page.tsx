@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert } from '@/components/ui/alert';
+import { richToPlain } from '@ibas/shared-types';
 
 interface ExamRow {
   id: string;
@@ -27,7 +28,8 @@ interface TreeResponse {
   parts: { subjects: SubjectRow[] }[];
 }
 
-function truncate(text: string, len = 140) {
+function truncate(source: string, len = 140) {
+  const text = richToPlain(source);
   return text.length > len ? `${text.slice(0, len)}…` : text;
 }
 

@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Alert } from '@/components/ui/alert';
+import { richToPlain } from '@ibas/shared-types';
 
 interface QuestionOption {
   id: string;
@@ -29,7 +30,8 @@ function statusVariant(status: string): 'warning' | 'success' | 'destructive' {
   return 'warning';
 }
 
-function truncate(text: string, len = 200) {
+function truncate(source: string, len = 200) {
+  const text = richToPlain(source);
   return text.length > len ? `${text.slice(0, len)}…` : text;
 }
 

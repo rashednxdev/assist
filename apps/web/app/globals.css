@@ -1782,3 +1782,29 @@
     print-color-adjust: exact;
   }
 }
+
+/* -- Rich question text (question, options, model answers) ------------------- */
+.question-rich {
+  line-height: 1.7;
+}
+
+.question-rich p {
+  margin: 0.2rem 0;
+}
+
+.question-rich sub,
+.question-rich sup {
+  font-size: 0.75em;
+  line-height: 0;
+}
+
+.question-rich table {
+  width: auto;
+  min-width: 50%;
+  margin: 0.5rem 0;
+}
+
+.question-rich th {
+  background: #eaf4fc;
+  font-weight: 700;
+}

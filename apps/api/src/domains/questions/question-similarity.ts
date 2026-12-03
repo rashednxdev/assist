@@ -1,6 +1,8 @@
-/** Normalize question text for fuzzy comparison. */
+import { richToPlain } from '@ibas/shared-types';
+
+/** Normalize question text for fuzzy comparison (rich HTML is reduced to plain text first). */
 export function normalizeQuestionText(text: string): string {
-  return text
+  return richToPlain(text)
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s]/gu, ' ')
     .replace(/\s+/g, ' ')

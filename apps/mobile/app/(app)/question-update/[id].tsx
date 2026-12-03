@@ -28,6 +28,7 @@ import { ProcessFlowPreview } from '@/components/books/ProcessFlowPreview';
 import { MarkupInstructionsModal } from '@/components/questions/MarkupInstructionsModal';
 import { ModelAnswerLinkPanel } from '@/components/questions/ModelAnswerLinkPanel';
 import { TextField } from '@/components/ui/TextField';
+import { MarkupTextField } from '@/components/questions/MarkupTextField';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/lib/auth-context';
 import { KeyboardScrollProvider, useKeyboardScroll } from '@/lib/keyboard-scroll';
@@ -658,7 +659,7 @@ function QuestionUpdateEditBody() {
       ) : null}
 
       <CollapsibleSection title="Question text">
-        <TextField
+        <MarkupTextField
           label=""
           value={bodyEn}
           onChangeText={setBodyEn}
@@ -685,7 +686,7 @@ function QuestionUpdateEditBody() {
                   </Text>
                 </Pressable>
                 <View style={styles.optionInputs}>
-                  <TextField
+                  <MarkupTextField
                     label=""
                     value={opt.option_text_en}
                     onChangeText={(v) => updateOption(index, 'option_text_en', v)}
@@ -775,7 +776,7 @@ function QuestionUpdateEditBody() {
                     editable={editable}
                     disabled={busy}
                   />
-                  <TextField
+                  <MarkupTextField
                     label=""
                     value={sec.details}
                     onChangeText={(v) => explanationHandlers.update(index, 'details', v)}
@@ -848,7 +849,7 @@ function QuestionUpdateEditBody() {
                         editable={editable}
                         disabled={busy}
                       />
-                      <TextField
+                      <MarkupTextField
                         label=""
                         value={sub.details}
                         onChangeText={(v) => explanationHandlers.updateSub(index, subIndex, 'details', v)}
@@ -936,7 +937,7 @@ function QuestionUpdateEditBody() {
                     editable={editable}
                     disabled={busy}
                   />
-                  <TextField
+                  <MarkupTextField
                     label=""
                     value={sec.details}
                     onChangeText={(v) => modelAnswerHandlers.update(index, 'details', v)}
@@ -1010,7 +1011,7 @@ function QuestionUpdateEditBody() {
                         editable={editable}
                         disabled={busy}
                       />
-                      <TextField
+                      <MarkupTextField
                         label=""
                         value={sub.details}
                         onChangeText={(v) => modelAnswerHandlers.updateSub(index, subIndex, 'details', v)}

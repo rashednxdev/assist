@@ -1,3 +1,4 @@
+import { richToPlain } from '@ibas/shared-types';
 export interface PaperQuestionBrief {
   id: string;
   question_type_code: string;
@@ -72,7 +73,8 @@ export function marksPreview(pq: { marks: number; marks_display_bn?: string }) {
   return pq.marks_display_bn?.trim() || `${pq.marks} mark${pq.marks !== 1 ? 's' : ''}`;
 }
 
-export function truncate(text: string, len = 120) {
+export function truncate(source: string, len = 120) {
+  const text = richToPlain(source);
   return text.length > len ? `${text.slice(0, len)}…` : text;
 }
 

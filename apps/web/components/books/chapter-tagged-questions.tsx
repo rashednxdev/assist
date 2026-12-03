@@ -13,6 +13,8 @@ import { RatingIndicator } from '@/components/evaluation/rating-indicator';
 import { bookTheme } from '@/lib/book-theme';
 import type { QuestionEvalBrief } from '@/lib/evaluation-display';
 import { useAnswerRead } from '@/lib/use-answer-read';
+import { richToPlain } from '@ibas/shared-types';
+import { MarkupText } from '@/components/shared/markup-text';
 
 interface ChapterQuestionBrief {
   id: string;
@@ -46,7 +48,7 @@ interface QuestionDetail {
 }
 
 function truncate(text: string, len = 100) {
-  const plain = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const plain = richToPlain(text).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   return plain.length > len ? `${plain.slice(0, len)}…` : plain;
 }
 
@@ -210,7 +212,7 @@ export function ChapterTaggedQuestions({
                     <Badge variant="outline">{question.question_type_code}</Badge>
                     <Badge variant="secondary">{question.marks} marks</Badge>
                   </div>
-                  <p className="text-sm leading-relaxed">{question.body_en}</p>
+                  <div className="text-sm leading-relaxed"><MarkupText text={question.body_en} /></div>
                   <QuestionEvaluator questionId={selectedId} onUpdated={handleEvalUpdated} />
                   <div className="border-t border-[#e2e8f0] pt-4">
                     <h3 className="mb-2 text-sm font-semibold text-muted">Answer</h3>

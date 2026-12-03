@@ -29,6 +29,7 @@ import { useAnswerRead } from '@/lib/use-answer-read';
 import { ModelAnswerLinkPanel } from '@/components/questions/model-answer-link';
 import { taggedQuestionLocationHref } from '@/lib/book-links';
 import { questionDetailToForm } from '@/lib/question-detail-form';
+import { richToPlain } from '@ibas/shared-types';
 
 interface QuestionType {
   id: string;
@@ -184,7 +185,7 @@ export default function QuestionDetailPage() {
 
   async function handleDelete() {
     if (!question) return;
-    if (!confirmDelete(question.body_en.slice(0, 60) + (question.body_en.length > 60 ? '…' : ''))) {
+    if (!confirmDelete(richToPlain(question.body_en).slice(0, 60) + (richToPlain(question.body_en).length > 60 ? '…' : ''))) {
       return;
     }
     setBusy(true);
@@ -219,7 +220,7 @@ export default function QuestionDetailPage() {
     <div className="space-y-6">
       <PageHeader
         title={question.question_type_name ?? question.question_type_code}
-        description={question.body_en.slice(0, 120) + (question.body_en.length > 120 ? '…' : '')}
+        description={richToPlain(question.body_en).slice(0, 120) + (richToPlain(question.body_en).length > 120 ? '…' : '')}
         action={
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline" size="sm">

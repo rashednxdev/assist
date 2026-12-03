@@ -8,6 +8,7 @@ import { apiFetch } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { richToPlain } from '@ibas/shared-types';
 
 interface BankItem {
   id: string;
@@ -29,7 +30,7 @@ interface TypeRow {
 }
 
 function plain(html: string): string {
-  return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  return richToPlain(html).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 function bookOf(item: BankItem): { id: string; name: string } | null {

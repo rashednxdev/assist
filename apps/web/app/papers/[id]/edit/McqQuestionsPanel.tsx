@@ -15,6 +15,7 @@ import {
   type ComposerBankTypeOption,
 } from './composer-bank-filters';
 import type { PaperQuestionRow } from './page';
+import { richToPlain } from '@ibas/shared-types';
 
 interface BankMcqQuestion {
   id: string;
@@ -40,7 +41,8 @@ interface ChapterOption {
   chapter_number?: string;
 }
 
-function truncate(text: string, len = 120) {
+function truncate(source: string, len = 120) {
+  const text = richToPlain(source);
   return text.length > len ? `${text.slice(0, len)}…` : text;
 }
 

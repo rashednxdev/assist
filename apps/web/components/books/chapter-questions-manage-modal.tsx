@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Alert } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
+import { richToPlain } from '@ibas/shared-types';
 
 interface ManageQuestionRow {
   link_id: string;
@@ -56,7 +57,7 @@ interface RegulationItem {
 type FilterMode = 'all' | ReviewStatus;
 
 function plainText(html: string) {
-  return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  return richToPlain(html).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 function linkLevelLabel(level: QuestionLinkLevel) {

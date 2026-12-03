@@ -7,6 +7,7 @@ import { apiFetch } from '@/lib/api-client';
 import { Badge } from '@/components/ui/badge';
 import { useBookReader } from '@/components/books/book-reader-context';
 import type { QuestionEvalBrief } from '@/lib/evaluation-display';
+import { richToPlain } from '@ibas/shared-types';
 
 interface QuestionBrief {
   id: string;
@@ -21,7 +22,7 @@ interface PageMeta {
 }
 
 function plain(html: string): string {
-  return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  return richToPlain(html).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 export function BookQuestionsButton({ onClick }: { onClick: () => void }) {

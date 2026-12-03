@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label';
 import { Alert } from '@/components/ui/alert';
 import { EmptyState } from '@/components/shared/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
+import { richToPlain } from '@ibas/shared-types';
 
 interface QuestionItem {
   id: string;
@@ -164,7 +165,8 @@ export default function QuestionsTrashPage() {
   }
 
   async function permanentDelete(item: QuestionItem) {
-    const label = item.body_en.slice(0, 60) + (item.body_en.length > 60 ? '…' : '');
+    const plainBody = richToPlain(item.body_en);
+    const label = plainBody.slice(0, 60) + (plainBody.length > 60 ? '…' : '');
     if (!confirmPermanentDelete(label)) return;
     setBusyId(item.id);
     setErr('');
@@ -405,13 +407,13 @@ export default function QuestionsTrashPage() {
                         className="mt-3 h-4 w-4 shrink-0 rounded border-input"
                         checked={selected}
                         onChange={() => toggleSelect(item.id)}
-                        aria-label={`Select question ${item.body_en.slice(0, 40)}`}
+                        aria-label={`Select question ${richToPlain(item.body_en).slice(0, 40)}`}
                       />
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600">
                         <HelpCircle className="h-5 w-5" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="font-medium text-foreground">{item.body_en}</div>
+                        <div className="font-medium text-foreground">{richToPlain(item.body_en)}</div>
                         <div className="mt-2 flex flex-wrap gap-1.5">
                           <Badge variant="outline">
                             {item.question_type_name ?? item.question_type_code}

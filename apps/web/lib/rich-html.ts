@@ -4,6 +4,8 @@
  * drops scripts, event handlers, unknown tags/attributes and unsafe links.
  */
 
+import { sanitizeRichHtml } from '@ibas/shared-types';
+
 const ALLOWED_TAGS = new Set([
   'p', 'br', 'hr', 'div', 'span',
   'strong', 'b', 'em', 'i', 'u', 's', 'strike', 'sub', 'sup', 'mark', 'code', 'pre',
@@ -109,7 +111,7 @@ function cleanChildren(source: Node, target: Node, doc: Document): void {
 
 export function sanitizeEditorHtml(html: string): string {
   if (!html) return '';
-  if (typeof DOMParser === 'undefined') return html.replace(/<\/?(script|style|iframe)[^>]*>/gi, '');
+  if (typeof DOMParser === 'undefined') return sanitizeRichHtml(html);
   const parsed = new DOMParser().parseFromString(html, 'text/html');
   const holder = parsed.createElement('div');
   cleanChildren(parsed.body, holder, parsed);

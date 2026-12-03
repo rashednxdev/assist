@@ -1,4 +1,12 @@
 import { insertBookListMarkerLineBreaks } from '@ibas/shared-constants';
+import { isRichText, richTextIsEmpty, sanitizeRichHtml } from '@ibas/shared-types';
+
+/** Give editor tables visible borders in the PDF (cells that already carry a style are left alone). */
+function styleRichTables(html: string): string {
+  return html
+    .replace(/<table(?![^>]*\sstyle=)/gi, '<table style="border-collapse:collapse;margin:4px 0"')
+    .replace(/<(td|th)(?![^>]*\sstyle=)/gi, '<$1 style="border:1px solid #999;padding:3px 6px"');
+}
 
 type LineAlign = 'justify' | 'center' | 'rightHalf' | 'rule' | 'ruleRightHalf';
 
@@ -147,6 +155,12 @@ function renderLineHtml(line: MarkupLine, className: string): string {
  * Applies the same auto newline rules (1. 2. / ক. / (ক) / ১।) and // /// //// /-- /--- *bold* [].
  */
 export function richTextToHtml(raw?: string | null, className = 'rich'): string {
+  // Rich (HTML) text from the web editor: keep its formatting, sanitized with the shared allow-list.
+  if (raw && isRichText(raw)) {
+    if (richTextIsEmpty(raw)) return '';
+    return `<div class="${className}">${styleRichTables(sanitizeRichHtml(raw))}</div>`;
+  }
+
   const stripped = stripTagsPreserveBreaks(raw);
   if (!stripped) return '';
   const plain = insertBookListMarkerLineBreaks(stripped, '\n');

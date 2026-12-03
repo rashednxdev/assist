@@ -1,6 +1,8 @@
 import { Text, View, StyleSheet, type StyleProp, type TextProps, type TextStyle } from 'react-native';
 import { insertBookListMarkerLineBreaks } from '@ibas/shared-constants';
+import { isRichText, richTextIsEmpty } from '@ibas/shared-types';
 import { stripHtml } from '@/lib/book-display';
+import { RichHtmlView } from '@/components/books/RichHtmlView';
 import { colors } from '@/theme';
 
 type LineAlign = 'justify' | 'center' | 'rightHalf' | 'rule' | 'ruleRightHalf';
@@ -185,6 +187,20 @@ export function BookRichText({
   style?: StyleProp<TextStyle>;
   numberOfLines?: number;
 } & Omit<TextProps, 'children' | 'style' | 'numberOfLines'>) {
+  // Rich question text from the web editor (HTML). Keep legacy `//` / `[]` markup on the old path.
+  const source = html ?? '';
+  if (isRichText(source) && !/(^|[^:])\/\/|\[\]/.test(source)) {
+    if (richTextIsEmpty(source)) return null;
+    if (numberOfLines != null) {
+      return (
+        <Text style={[styles.plain, style]} numberOfLines={numberOfLines} {...rest}>
+          {stripHtml(source)}
+        </Text>
+      );
+    }
+    return <RichHtmlView html={source} style={style} />;
+  }
+
   const stripped = stripHtml(html ?? undefined);
   if (!stripped) return null;
   const plain = insertBookListMarkerLineBreaks(stripped, '\n');

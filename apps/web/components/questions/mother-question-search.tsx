@@ -6,6 +6,7 @@ import { apiFetch } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Alert } from '@/components/ui/alert';
+import { richToPlain } from '@ibas/shared-types';
 
 interface SearchResult {
   id: string;
@@ -156,7 +157,7 @@ export function MotherQuestionSearch({
                 <span className="mr-1.5 whitespace-nowrap text-[10px] font-semibold uppercase tracking-wide text-muted">
                   {r.question_type_code}
                 </span>
-                {r.body_bn || r.body_en}
+                {richToPlain(r.body_bn || r.body_en)}
                 {typeof r.match === 'number' && (
                   <span className="ml-2 whitespace-nowrap text-xs font-medium text-muted">{r.match}% match</span>
                 )}
@@ -166,7 +167,7 @@ export function MotherQuestionSearch({
                 size="sm"
                 variant="outline"
                 disabled={busy}
-                onClick={() => onPick({ id: r.id, label: r.body_bn || r.body_en })}
+                onClick={() => onPick({ id: r.id, label: richToPlain(r.body_bn || r.body_en) })}
               >
                 Use this
               </Button>

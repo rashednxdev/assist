@@ -12,8 +12,10 @@ import { EmptyState } from '@/components/shared/empty-state';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import { richToPlain } from '@ibas/shared-types';
 
-function truncate(text: string, len = 180) {
+function truncate(source: string, len = 180) {
+  const text = richToPlain(source);
   return text.length > len ? `${text.slice(0, len)}…` : text;
 }
 

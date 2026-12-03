@@ -1,15 +1,16 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { CheckCircle2, Clock, GraduationCap, Loader2, Lock, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock, GraduationCap, Loader2, XCircle } from 'lucide-react';
 import { formatBdt, type PaymentOrderRecord } from '@ibas/shared-types';
 import { apiFetch } from '@/lib/api-client';
 import { accessDate, accessDateTime, durationLabel } from '@/lib/billing-format';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SslcommerzMethodCard, SslcommerzPayAside, useSslcommerzCheckout } from '@/components/billing/sslcommerz-checkout';
 
 const OPEN_HREF: Record<PaymentOrderRecord['kind'], { href: string; label: string }> = {
   exam_prep: { href: '/exam-prep', label: 'শেখা শুরু করুন' },
@@ -74,54 +75,27 @@ export default function CheckoutPage() {
   const params = useParams<{ orderId: string }>();
   const router = useRouter();
   const [order, setOrder] = useState<PaymentOrderRecord | null>(null);
-  const [bkashNumber, setBkashNumber] = useState('');
   const [loadError, setLoadError] = useState('');
-  const [trxId, setTrxId] = useState('');
-  const [amount, setAmount] = useState('');
-  const [sender, setSender] = useState('');
-  const [agreed, setAgreed] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    apiFetch<{ data: { settings: { bkash_number?: string } } }>('/billing/catalog')
-      .then((r) => setBkashNumber(r.data.settings.bkash_number ?? ''))
-      .catch(() => undefined);
+  const loadOrder = useCallback(() => {
     apiFetch<{ data: PaymentOrderRecord }>(`/billing/orders/${params.orderId}`)
       .then((r) => {
         if (r.data.cart_id && r.data.status === 'pending') router.replace(`/checkout/cart/${r.data.cart_id}`);
-        else {
-          setOrder(r.data);
-          setAmount(String(r.data.total));
-        }
+        else setOrder(r.data);
       })
       .catch((e) => setLoadError(e instanceof Error ? e.message : 'অর্ডার পাওয়া যায়নি'));
   }, [params.orderId, router]);
 
-  async function submitClaim() {
-    setError('');
-    if (!agreed) return setError('এগিয়ে যেতে সম্মতি টিক চিহ্ন দিন');
-    if (trxId.trim().length < 4) return setError('সঠিক বিকাশ ট্রানজ্যাকশন আইডি দিন');
-    const sent = Number(amount);
-    if (!Number.isFinite(sent) || sent <= 0) return setError('পাঠানো টাকার পরিমাণ লিখুন');
-    if (sender.trim() && !/^01[3-9]\d{8}$/.test(sender.trim())) return setError('বিকাশ নম্বর অবশ্যই ১১ সংখ্যার হতে হবে');
-    setBusy(true);
-    try {
-      const r = await apiFetch<{ data: PaymentOrderRecord }>(`/billing/orders/${params.orderId}/claim`, {
-        method: 'POST',
-        body: JSON.stringify({
-          trx_id: trxId.trim(),
-          amount: sent,
-          payer_account: sender.trim(),
-        }),
-      });
-      setOrder(r.data);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'পেমেন্ট তথ্য জমা দেওয়া যায়নি');
-    } finally {
-      setBusy(false);
-    }
-  }
+  useEffect(() => {
+    loadOrder();
+  }, [loadOrder]);
+
+  const checkout = useSslcommerzCheckout(
+    order?.status === 'pending' ? { purpose: 'package_order', order_id: order.id } : null,
+    loadOrder,
+  );
 
   async function close() {
     if (order?.status === 'pending') {
@@ -138,11 +112,9 @@ export default function CheckoutPage() {
         method: 'POST',
         body: JSON.stringify({ package_id: order.package_id }),
       });
-      setTrxId('');
       setError('');
       router.replace(`/checkout/${r.data.id}`);
       setOrder(r.data);
-      setAmount(String(r.data.total));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'আবার শুরু করা যায়নি');
     } finally {
@@ -297,16 +269,10 @@ export default function CheckoutPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-[#0a2f5b] sm:text-3xl">চেকআউট</h1>
-        <p className="mt-1 text-sm text-slate-600">অর্ডার দেখে নিন, তারপর বিকাশে পেমেন্ট করে ট্রানজ্যাকশন আইডি দিন।</p>
+        <p className="mt-1 text-sm text-slate-600">অর্ডার দেখে নিন, তারপর SSLCommerz-এর নিরাপদ পেজে পেমেন্ট করুন।</p>
       </div>
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submitClaim();
-        }}
-        className="grid items-start gap-6 lg:grid-cols-[1fr_340px]"
-      >
+      <div className="grid items-start gap-6 lg:grid-cols-[1fr_340px]">
         <div className="space-y-5">
           {/* অর্ডারের সারাংশ */}
           <section className="rounded-2xl border border-[#d7e4ee] bg-white p-5 shadow-xs sm:p-6">
@@ -345,131 +311,11 @@ export default function CheckoutPage() {
             </dl>
           </section>
 
-          {/* পেমেন্টের মাধ্যম: বিকাশ */}
-          <section className="overflow-hidden rounded-2xl border border-[#f5a3c0] bg-white shadow-xs">
-            <div className="flex items-center justify-between gap-3 bg-gradient-to-r from-[#e2136e] to-[#c0105d] px-5 py-3 text-white sm:px-6">
-              <h2 className="text-base font-bold">পেমেন্টের মাধ্যম · বিকাশ</h2>
-              <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-bold">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                নির্বাচিত
-              </span>
-            </div>
-
-            <div className="space-y-4 p-5 sm:p-6">
-              <div className="rounded-xl border-2 border-[#e2136e] bg-gradient-to-br from-[#fff0f6] via-white to-[#ffe8f1] p-4">
-                <p className="text-sm font-bold text-[#9f1239]">বিকাশ (bKash Send Money / Payment)</p>
-                <p className="mt-2 text-sm text-slate-600">এই বিকাশ নম্বরে নিচের পরিমাণ পাঠান, তারপর ঘরগুলো পূরণ করুন।</p>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-xl border border-[#f5a3c0] bg-white px-3 py-2.5">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[#e2136e]">বিকাশ নম্বর</p>
-                    <p className="mt-0.5 font-mono text-2xl font-extrabold tracking-wide text-[#9f1239] sm:text-3xl">
-                      {bkashNumber || '—'}
-                    </p>
-                  </div>
-                  <div className="rounded-xl border border-[#f5a3c0] bg-white px-3 py-2.5">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[#e2136e]">পাঠানোর পরিমাণ</p>
-                    <p className="mt-0.5 text-2xl font-extrabold text-[#9f1239] sm:text-3xl">{formatBdt(order.total)}</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="block space-y-1.5 text-xs font-semibold text-[#9f1239]" htmlFor="bk-trx">
-                  ট্রানজ্যাকশন আইডি (TrxID) *
-                  <input
-                    id="bk-trx"
-                    required
-                    value={trxId}
-                    onChange={(e) => setTrxId(e.target.value)}
-                    placeholder="যেমন: BK7X92QA41"
-                    className="h-10 w-full rounded-xl border border-[#f5a3c0] bg-[#fff7fa] px-3 font-mono text-sm uppercase outline-none focus:border-[#e2136e] focus:bg-white"
-                  />
-                </label>
-
-                <label className="block space-y-1.5 text-xs font-semibold text-[#9f1239]" htmlFor="bk-amount">
-                  পাঠানো পরিমাণ (৳) *
-                  <input
-                    id="bk-amount"
-                    required
-                    type="text"
-                    inputMode="decimal"
-                    autoComplete="off"
-                    enterKeyHint="done"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'))}
-                    placeholder={String(order.total)}
-                    className="h-10 w-full rounded-xl border border-[#f5a3c0] bg-[#fff7fa] px-3 text-sm outline-none focus:border-[#e2136e] focus:bg-white"
-                  />
-                </label>
-
-                <label className="block space-y-1.5 text-xs font-semibold text-[#9f1239] sm:col-span-2" htmlFor="bk-from">
-                  আপনার বিকাশ নম্বর <span className="font-normal text-slate-500">(ঐচ্ছিক, দিলে ১১ সংখ্যা হতে হবে)</span>
-                  <input
-                    id="bk-from"
-                    type="tel"
-                    inputMode="numeric"
-                    autoComplete="tel"
-                    maxLength={11}
-                    value={sender}
-                    onChange={(e) => setSender(e.target.value.replace(/\D/g, '').slice(0, 11))}
-                    placeholder="01XXXXXXXXX"
-                    className="h-10 w-full rounded-xl border border-[#f5a3c0] bg-[#fff7fa] px-3 text-sm outline-none focus:border-[#e2136e] focus:bg-white"
-                  />
-                </label>
-              </div>
-
-              <p className="flex items-center gap-2 text-xs text-slate-500">
-                <Lock className="h-3.5 w-3.5 shrink-0 text-[#e2136e]" />
-                পিন বা ওটিপি কখনোই এখানে দেবেন না। শুধুমাত্র পেমেন্ট শেষে প্রাপ্ত ট্রানজ্যাকশন আইডি জমা দিন।
-              </p>
-            </div>
-          </section>
+          <SslcommerzMethodCard sandbox={checkout.config?.sandbox ?? false} />
         </div>
 
-        {/* Right Action Card (PDF p9) */}
-        <aside className="rounded-2xl border border-[#f5a3c0] bg-white p-6 shadow-xs lg:sticky lg:top-20">
-          <h2 className="text-base font-bold text-[#9f1239]">পেমেন্ট নিশ্চিত করুন</h2>
-          <div className="mt-3 flex items-baseline justify-between border-b border-[#fce7f0] pb-3">
-            <span className="text-sm text-slate-500">মোট প্রদেয়</span>
-            <span className="text-2xl font-extrabold text-[#e2136e]">{formatBdt(order.total)}</span>
-          </div>
-
-          <label className="mt-4 flex cursor-pointer items-start gap-2 text-xs text-slate-600">
-            <input
-              type="checkbox"
-              checked={agreed}
-              onChange={(e) => setAgreed(e.target.checked)}
-              className="mt-0.5 accent-[#e2136e]"
-            />
-            <span>আমি প্রদত্ত অর্ডারের বিবরণ যাচাই করেছি এবং পেমেন্ট তথ্য জমা দিচ্ছি।</span>
-          </label>
-
-          {error ? <Alert variant="error" className="mt-4">{error}</Alert> : null}
-
-          <div className="mt-5 space-y-2.5">
-            <Button
-              type="submit"
-              disabled={busy}
-              className="h-11 w-full rounded-xl bg-[#e2136e] text-sm font-semibold text-white hover:bg-[#c0105d]"
-            >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              বিকাশ পেমেন্ট জমা দিন
-            </Button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void close()}
-              className="block w-full py-2 text-center text-xs font-semibold text-slate-500 hover:text-[#0a2f5b]"
-            >
-              বাতিল করে ফিরে যান
-            </button>
-          </div>
-
-          <p className="mt-4 text-[11px] leading-relaxed text-slate-400">
-            জমা দেওয়ার পর রসিদ ও বর্তমান অবস্থা ‘আমার কোর্স’ পেমেন্ট ইতিহাসে সংরক্ষিত থাকবে।
-          </p>
-        </aside>
-      </form>
+        <SslcommerzPayAside total={order.total} checkout={checkout} onCancel={() => void close()} />
+      </div>
     </div>
   );
 }

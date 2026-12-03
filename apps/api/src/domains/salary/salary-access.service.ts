@@ -4,6 +4,9 @@ import {
   SALARY_CALCS_PER_BILL,
   SALARY_CALC_LIMIT_CODE,
   SALARY_DEFAULT_BULK_SIZE,
+  SALARY_DEFAULT_PDF_PRICE,
+  SALARY_DEFAULT_STAFF_PRICE_RANGES,
+  SALARY_STAFF_PAYMENT_CODE,
   SALARY_FREE_ARREARS_CALCS,
   SALARY_PRINT_REPORT_MAX_DAYS,
   calculateStaffArrears,
@@ -37,6 +40,8 @@ import {
   type UpdateSalaryBillAccessDto,
   type UpdateSalaryBulkSizeDto,
   type UpdateSalaryContactsDto,
+  type SalaryPayPricesRecord,
+  type UpdateSalaryPayPricesDto,
 } from '@ibas/shared-types';
 import type { AuthUser } from '../../middleware/auth.js';
 import { AppError, badRequest, forbidden, notFound } from '../../shared/errors/AppError.js';
@@ -58,6 +63,7 @@ import {
   salaryOfficeLabels,
 } from './salary-office.service.js';
 import { claimSalaryFreeTrForm, salaryFreeTrStates, salaryFreeTrUsage } from './salary-free-tr.service.js';
+import { PaymentTransaction } from '../payments/models/PaymentTransaction.model.js';
 
 const SETTINGS_KEY = 'global';
 
@@ -123,10 +129,11 @@ export async function updateSalaryContacts(
 }
 
 export async function getSalaryBulkSize(): Promise<SalaryBulkSizeRecord> {
-  const doc = await SalarySettings.findOne({ key: SETTINGS_KEY }).select('bulk_size bulk_price updated_at').lean();
+  const doc = await SalarySettings.findOne({ key: SETTINGS_KEY }).select('bulk_size bulk_price pdf_price updated_at').lean();
   return {
     bulk_size: doc?.bulk_size ?? SALARY_DEFAULT_BULK_SIZE,
     bulk_price: doc?.bulk_price ?? 0,
+    pdf_price: doc?.pdf_price ?? SALARY_DEFAULT_PDF_PRICE,
     updated_at: doc?.updated_at?.toISOString() ?? null,
   };
 }
@@ -138,20 +145,49 @@ export async function updateSalaryBulkSize(dto: UpdateSalaryBulkSizeDto, updated
     updated_at: new Date(),
   };
   if (dto.bulk_price != null) set.bulk_price = dto.bulk_price;
+  if (dto.pdf_price != null) set.pdf_price = dto.pdf_price;
   await SalarySettings.findOneAndUpdate({ key: SETTINGS_KEY }, { $set: set }, { upsert: true, setDefaultsOnInsert: true });
   return getSalaryBulkSize();
 }
 
+export async function getSalaryPayPrices(): Promise<SalaryPayPricesRecord> {
+  const doc = await SalarySettings.findOne({ key: SETTINGS_KEY }).select('pdf_price staff_price_ranges updated_at').lean();
+  const ranges = doc?.staff_price_ranges?.length ? doc.staff_price_ranges : SALARY_DEFAULT_STAFF_PRICE_RANGES;
+  return {
+    pdf_price: doc?.pdf_price ?? SALARY_DEFAULT_PDF_PRICE,
+    staff_price_ranges: ranges.map((r) => ({ from: r.from, to: r.to, rate: r.rate })),
+    updated_at: doc?.updated_at?.toISOString() ?? null,
+  };
+}
+
+export async function updateSalaryPayPrices(dto: UpdateSalaryPayPricesDto, updatedBy: string): Promise<SalaryPayPricesRecord> {
+  await SalarySettings.findOneAndUpdate(
+    { key: SETTINGS_KEY },
+    {
+      $set: {
+        pdf_price: dto.pdf_price,
+        staff_price_ranges: [...dto.staff_price_ranges].sort((a, b) => a.from - b.from),
+        updated_by: new mongoose.Types.ObjectId(updatedBy),
+        updated_at: new Date(),
+      },
+    },
+    { upsert: true, setDefaultsOnInsert: true },
+  );
+  return getSalaryPayPrices();
+}
+
 export async function getMyBillAccess(user: AuthUser): Promise<SalaryBillAccessRecord> {
-  const [doc, { contacts }, officeContacts, { bulk_size }, calcDoc, freeLimit, freeTr] = await Promise.all([
-    SalaryBillAccess.findOne({ user_id: user.id }),
-    getSalaryContacts(),
-    salaryOfficeContacts(user.id),
-    getSalaryBulkSize(),
-    SalaryCalcUsage.findOne({ user_id: user.id }).select('free_used unprinted').lean(),
-    salaryFreeCalcLimit(user.id),
-    salaryFreeTrUsage(user.id),
-  ]);
+  const [doc, { contacts }, officeContacts, { bulk_size }, { pdf_price, staff_price_ranges }, calcDoc, freeLimit, freeTr] =
+    await Promise.all([
+      SalaryBillAccess.findOne({ user_id: user.id }),
+      getSalaryContacts(),
+      salaryOfficeContacts(user.id),
+      getSalaryBulkSize(),
+      getSalaryPayPrices(),
+      SalaryCalcUsage.findOne({ user_id: user.id }).select('free_used unprinted staff_slots staff_slots_used').lean(),
+      salaryFreeCalcLimit(user.id),
+      salaryFreeTrUsage(user.id),
+    ]);
   const byOffice = officeContacts.contacts.length > 0;
   const unlimited = isPlatformAdmin(user);
   const remaining = remainingOf(doc);
@@ -167,6 +203,9 @@ export async function getMyBillAccess(user: AuthUser): Promise<SalaryBillAccessR
     free_tr_form: freeTr.state,
     free_tr_left: freeTr.left,
     bulk_size,
+    pdf_price,
+    staff_slots_left: Math.max(0, (calcDoc?.staff_slots ?? 0) - (calcDoc?.staff_slots_used ?? 0)),
+    staff_price_ranges,
     calc,
     can_calculate:
       user.status === 'active' &&
@@ -208,6 +247,7 @@ export async function requestBills(user: AuthUser, dto: RequestSalaryBillsDto): 
  */
 export async function consumeBill(user: AuthUser, dto: ConsumeSalaryBillDto): Promise<SalaryBillAccessRecord> {
   if (user.status !== 'active') throw forbidden('Account is not active');
+  if (dto.payment_tran_id) return consumePaidBill(user, dto, dto.payment_tran_id);
   const now = new Date();
   let free = false;
   if (!isPlatformAdmin(user)) {
@@ -244,6 +284,52 @@ export async function consumeBill(user: AuthUser, dto: ConsumeSalaryBillDto): Pr
     const stamp = dto.stamp_duty ?? 10;
     const payable = Math.max(0, dto.net_total - stamp);
     await notifyFreeTrDownload(user.id, dto.old_pay, payable);
+  }
+  return getMyBillAccess(user);
+}
+
+function sameMonths(a: readonly string[], b: readonly string[]): boolean {
+  return [...a].sort().join(',') === [...b].sort().join(',');
+}
+
+/**
+ * A download covered by a validated SSLCommerz payment for this exact bill. Downloading the same paid
+ * bill again is allowed; only the first download is logged as usage.
+ */
+async function consumePaidBill(user: AuthUser, dto: ConsumeSalaryBillDto, tranId: string): Promise<SalaryBillAccessRecord> {
+  const tran = await PaymentTransaction.findOne({ tran_id: tranId });
+  if (!tran || String(tran.user_id) !== user.id) throw notFound('Payment not found');
+  if (tran.service_type !== 'ARREAR_BILL' || tran.status !== 'VALID') {
+    throw new AppError(402, 'PAYMENT_REQUIRED', 'This payment is not complete yet.');
+  }
+  const paid = tran.salary_bill;
+  if (
+    !paid ||
+    paid.kind !== dto.kind ||
+    paid.grade !== dto.grade ||
+    paid.old_pay !== dto.old_pay ||
+    !sameMonths(paid.months, dto.months)
+  ) {
+    throw badRequest('This payment was for a different bill. Choose the same grade, basic and months to download it again.');
+  }
+  const now = new Date();
+  const first = await PaymentTransaction.findOneAndUpdate(
+    { _id: tran._id, consumed_at: null },
+    { $set: { consumed_at: now } },
+  );
+  if (first) {
+    await SalaryBillUsage.create({
+      user_id: new mongoose.Types.ObjectId(user.id),
+      kind: dto.kind,
+      grade: dto.grade,
+      old_pay: dto.old_pay,
+      months: dto.months,
+      net_total: dto.net_total,
+      free: false,
+      payment_tran_id: tran.tran_id,
+      created_at: now,
+    });
+    await SalaryCalcUsage.updateOne({ user_id: user.id, unprinted: { $gt: 0 } }, { $inc: { unprinted: -1 } });
   }
   return getMyBillAccess(user);
 }
@@ -320,28 +406,57 @@ export async function consumeStaffBill(user: AuthUser, dto: ConsumeSalaryStaffBi
   return getMyBillAccess(user);
 }
 
-/** Uses one approved bill when adding a staff employee; free-calc users use `recordStaffCalc` instead. */
+function staffPaymentRequired(): AppError {
+  return new AppError(
+    402,
+    SALARY_STAFF_PAYMENT_CODE,
+    'No employee places left on your staff arrear bill. Buy employee places to add more.',
+  );
+}
+
+/**
+ * Uses one paid employee place, else one approved bill, else a free calculation when adding a
+ * staff employee. With none left the user is sent to buy employee places.
+ */
 export async function claimBillForStaffAdd(user: AuthUser): Promise<void> {
   if (isPlatformAdmin(user)) return;
   await assertSalaryOfficeChosen(user.id);
+  const now = new Date();
+  const paidSlot = await SalaryCalcUsage.findOneAndUpdate(
+    { user_id: user.id, $expr: { $lt: [{ $ifNull: ['$staff_slots_used', 0] }, { $ifNull: ['$staff_slots', 0] }] } },
+    { $inc: { staff_slots_used: 1 }, $set: { updated_at: now } },
+    { new: true },
+  );
+  if (paidSlot) return;
   const access = await SalaryBillAccess.findOne({ user_id: user.id });
   if (!access || access.bill_limit <= 0) {
-    await recordStaffCalc(user);
+    try {
+      await recordStaffCalc(user);
+    } catch (err) {
+      if (err instanceof AppError && err.code === SALARY_CALC_LIMIT_CODE) throw staffPaymentRequired();
+      throw err;
+    }
     return;
   }
-  const now = new Date();
   const updated = await SalaryBillAccess.findOneAndUpdate(
     { user_id: user.id, $expr: { $lt: ['$bills_used', '$bill_limit'] } },
     { $inc: { bills_used: 1 }, $set: { updated_at: now } },
     { new: true },
   );
-  if (!updated) {
-    throw new AppError(
-      403,
-      SALARY_BILL_LIMIT_CODE,
-      `You have used all ${access.bill_limit} approved bills for staff employees. Request more from the admin.`,
-    );
-  }
+  if (!updated) throw staffPaymentRequired();
+}
+
+/** Credits staff bill employee places bought through SSLCommerz. */
+export async function creditStaffSlots(userId: string, employees: number): Promise<void> {
+  await SalaryCalcUsage.updateOne(
+    { user_id: userId },
+    {
+      $inc: { staff_slots: employees },
+      $set: { updated_at: new Date() },
+      $setOnInsert: { user_id: new mongoose.Types.ObjectId(userId) },
+    },
+    { upsert: true },
+  );
 }
 
 /**

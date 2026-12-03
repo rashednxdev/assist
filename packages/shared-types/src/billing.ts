@@ -382,10 +382,11 @@ export function formatBdt(n: number): string {
   return `৳${fixed}`;
 }
 
-export const PAYMENT_METHODS = ['bkash_demo', 'manual', 'free'] as const;
+export const PAYMENT_METHODS = ['sslcommerz', 'bkash_demo', 'manual', 'free'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
-  bkash_demo: 'bKash (demo)',
+  sslcommerz: 'SSLCommerz',
+  bkash_demo: 'Online payment',
   manual: 'Recorded by admin',
   free: 'Free',
 };

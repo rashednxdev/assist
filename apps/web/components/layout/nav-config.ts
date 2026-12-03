@@ -22,6 +22,7 @@ import {
   HelpCircle,
   PlayCircle,
   Sparkles,
+  Landmark,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -128,6 +129,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { href: '/admin/offices', label: 'Offices & designations', icon: Building2, requirePlatformAdmin: true },
       { href: '/admin/packages', label: 'Packages & payments', icon: Wallet, requirePlatformAdmin: true },
+      { href: '/admin/accounts', label: 'Accounts', icon: Landmark, requirePlatformAdmin: true },
       { href: '/admin/cache', label: 'Content cache', icon: Database, moduleCode: 'SETUP', requireCreate: true },
       { href: '/admin/audit', label: 'Audit log', icon: ScrollText, moduleCode: 'AUDIT', requireCreate: true },
       { href: '/notifications/admin', label: 'Notifications', icon: Bell, moduleCode: 'NOTICE', requireCreate: true },

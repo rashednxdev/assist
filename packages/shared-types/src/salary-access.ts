@@ -363,10 +363,84 @@ export type UpdateSalaryContactsDto = z.infer<typeof updateSalaryContactsSchema>
 export const SALARY_DEFAULT_BULK_SIZE = 50;
 export const SALARY_MAX_BULKS_PER_REQUEST = 20;
 
+/** Taka for one arrear bill PDF / T.R. Form paid online when no approved bill is left. */
+export const SALARY_DEFAULT_PDF_PRICE = 20;
+/** SSLCommerz does not accept payments below ৳10. */
+export const SALARY_MIN_PDF_PRICE = 10;
+
+/** Office staff bill employees bought online: `from`–`to` employees cost `rate` Taka each. */
+export interface SalaryStaffPriceRange {
+  from: number;
+  to: number;
+  rate: number;
+}
+
+export const SALARY_DEFAULT_STAFF_PRICE_RANGES: readonly SalaryStaffPriceRange[] = [
+  { from: 1, to: 10, rate: 20 },
+  { from: 11, to: 50, rate: 15 },
+  { from: 51, to: 300, rate: 10 },
+];
+
+/** Adding a staff employee needs a paid employee place; the user buys places through SSLCommerz. */
+export const SALARY_STAFF_PAYMENT_CODE = 'SALARY_STAFF_PAYMENT_REQUIRED';
+
+/** Price for buying `employees` staff places, or null when no range covers that number. */
+export function salaryStaffPackPrice(ranges: readonly SalaryStaffPriceRange[], employees: number): number | null {
+  if (!Number.isInteger(employees) || employees < 1) return null;
+  const range = ranges.find((r) => employees >= r.from && employees <= r.to);
+  return range ? employees * range.rate : null;
+}
+
+const staffPriceRangeSchema = z.object({
+  from: z.number().int().min(1, 'Ranges start at 1 employee'),
+  to: z.number().int().min(1).max(1000, 'Ranges end at 1000 employees'),
+  rate: z.number().int().min(1, 'Price per employee must be at least ৳1').max(100_000, 'Price is too large'),
+});
+
+/** Online prices: one arrear bill / T.R. Form PDF, and staff bill employees by range. */
+export const updateSalaryPayPricesSchema = z
+  .object({
+    pdf_price: z
+      .number()
+      .int()
+      .min(SALARY_MIN_PDF_PRICE, `Price per PDF must be at least ৳${SALARY_MIN_PDF_PRICE}`)
+      .max(100_000, 'Price is too large'),
+    staff_price_ranges: z.array(staffPriceRangeSchema).min(1, 'Add at least one range').max(20),
+  })
+  .superRefine((v, ctx) => {
+    const sorted = [...v.staff_price_ranges].sort((a, b) => a.from - b.from);
+    sorted.forEach((r, i) => {
+      if (r.to < r.from) {
+        ctx.addIssue({ code: 'custom', path: ['staff_price_ranges', i], message: `Range ${r.from}–${r.to} ends before it starts` });
+      }
+      const prev = sorted[i - 1];
+      if (prev && r.from <= prev.to) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['staff_price_ranges', i],
+          message: `Ranges ${prev.from}–${prev.to} and ${r.from}–${r.to} overlap`,
+        });
+      }
+    });
+  });
+export type UpdateSalaryPayPricesDto = z.infer<typeof updateSalaryPayPricesSchema>;
+
+export interface SalaryPayPricesRecord {
+  pdf_price: number;
+  staff_price_ranges: SalaryStaffPriceRange[];
+  updated_at: string | null;
+}
+
 export const updateSalaryBulkSizeSchema = z.object({
   bulk_size: z.number().int().min(1, 'A bulk needs at least 1 bill').max(1000, 'A bulk can have at most 1000 bills'),
   /** Suggested Taka price for one bulk; shown to admins on pending requests. */
   bulk_price: z.number().int().min(0, 'Price cannot be negative').max(10_000_000, 'Price is too large').optional(),
+  pdf_price: z
+    .number()
+    .int()
+    .min(SALARY_MIN_PDF_PRICE, `Online price must be at least ৳${SALARY_MIN_PDF_PRICE}`)
+    .max(100_000, 'Price is too large')
+    .optional(),
 });
 export type UpdateSalaryBulkSizeDto = z.infer<typeof updateSalaryBulkSizeSchema>;
 
@@ -374,6 +448,8 @@ export interface SalaryBulkSizeRecord {
   bulk_size: number;
   /** Default Taka price per bulk for admin suggestions (0 = no suggestion). */
   bulk_price: number;
+  /** Taka per download paid through SSLCommerz. */
+  pdf_price: number;
   updated_at: string | null;
 }
 
@@ -567,6 +643,8 @@ export const consumeSalaryBillSchema = recordArrearsCalcSchema.extend({
   kind: z.enum(SALARY_PRINT_KINDS),
   /** Stamp duty taken off the net arrear on the T.R. Form. Omitted means the default ৳10. */
   stamp_duty: z.number().min(0).max(100).optional(),
+  /** A validated SSLCommerz ARREAR_BILL payment that covers this download instead of an approved bill. */
+  payment_tran_id: z.string().trim().min(6).max(64).optional(),
 });
 export type ConsumeSalaryBillDto = z.infer<typeof consumeSalaryBillSchema>;
 
@@ -602,6 +680,11 @@ export interface SalaryBillAccessRecord {
   free_tr_left: number;
   /** Bills in one bulk. */
   bulk_size: number;
+  /** Taka for one download paid online (SSLCommerz) when no approved bill is left. */
+  pdf_price: number;
+  /** Paid staff bill employee places not used yet. */
+  staff_slots_left: number;
+  staff_price_ranges: SalaryStaffPriceRange[];
   calc: SalaryArrearsCalcInfo;
   /** Whether the next arrears calculation is allowed. */
   can_calculate: boolean;

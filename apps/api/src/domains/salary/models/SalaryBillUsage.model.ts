@@ -10,6 +10,8 @@ export interface ISalaryBillUsage extends Document {
   net_total: number;
   /** Paid by a free single T.R. Form; missing on records made before this was stored. */
   free?: boolean;
+  /** SSLCommerz transaction that paid for this download. */
+  payment_tran_id?: string | null;
   created_at: Date;
 }
 
@@ -22,6 +24,7 @@ const schema = new Schema<ISalaryBillUsage>(
     months: { type: [String], default: [] },
     net_total: { type: Number, required: true },
     free: { type: Boolean, default: false },
+    payment_tran_id: { type: String, default: null },
     created_at: { type: Date, default: Date.now },
   },
   { timestamps: false },

@@ -11,6 +11,9 @@ export interface ISalaryCalcUsage extends Document {
   free_tr_used: boolean;
   /** Free single T.R. Form downloads used; missing on older records. */
   free_tr_count: number;
+  /** Staff bill employee places bought through SSLCommerz, and how many employees used them. */
+  staff_slots: number;
+  staff_slots_used: number;
   updated_at: Date;
 }
 
@@ -22,6 +25,8 @@ const schema = new Schema<ISalaryCalcUsage>(
     total: { type: Number, default: 0, min: 0 },
     free_tr_used: { type: Boolean, default: false },
     free_tr_count: { type: Number, default: 0, min: 0 },
+    staff_slots: { type: Number, default: 0, min: 0 },
+    staff_slots_used: { type: Number, default: 0, min: 0 },
     updated_at: { type: Date, default: Date.now },
   },
   { timestamps: false },

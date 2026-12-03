@@ -7,7 +7,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
@@ -18,6 +17,7 @@ import {
   formatBdt,
   type CartRecord,
   type PaymentOrderRecord,
+  type PaymentsConfig,
 } from '@ibas/shared-types';
 import { useAuth } from '@/lib/auth-context';
 import {
@@ -27,15 +27,16 @@ import {
   accessDateTime,
   cancelCart,
   cancelOrder,
-  claimCart,
-  claimOrder,
   createCart,
   createOrder,
   durationLabel,
   fetchCart,
-  fetchCatalog,
   fetchOrder,
+  fetchPaymentsConfig,
+  startSslcommerz,
+  waitForPayment,
 } from '@/lib/billing-api';
+import { SslcommerzModal, type SslcommerzResult } from '@/components/payments/SslcommerzModal';
 import { colors, spacing } from '@/theme';
 
 function Row({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
@@ -138,29 +139,32 @@ export default function CheckoutScreen() {
   const { orderId } = useLocalSearchParams<{ orderId: string }>();
   const [order, setOrder] = useState<PaymentOrderRecord | null>(null);
   const [cart, setCart] = useState<CartRecord | null>(null);
-  const [bkashNumber, setBkashNumber] = useState('');
   const [loadError, setLoadError] = useState('');
-  const [trxId, setTrxId] = useState('');
-  const [amount, setAmount] = useState('');
-  const [sender, setSender] = useState('');
   const [agree, setAgree] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [gatewayUrl, setGatewayUrl] = useState<string | null>(null);
+  const [tranId, setTranId] = useState<string | null>(null);
+  const [payConfig, setPayConfig] = useState<PaymentsConfig | null>(null);
   const refreshedFor = useRef<string | null>(null);
+
+  useEffect(() => {
+    fetchPaymentsConfig()
+      .then(setPayConfig)
+      .catch(() => setPayConfig(null));
+  }, []);
 
   const load = useCallback(async (id: string) => {
     try {
-      const [o, catalog] = await Promise.all([fetchOrder(id), fetchCatalog().catch(() => null)]);
-      if (catalog?.settings?.bkash_number) setBkashNumber(catalog.settings.bkash_number);
+      const o = await fetchOrder(id);
       if (o.cart_id) {
         const c = await fetchCart(o.cart_id);
         setCart(c);
         setOrder(c.orders.find((x) => x.id === o.id) ?? o);
-        setAmount(String(c.total));
       } else {
         setCart(null);
         setOrder(o);
-        setAmount(String(o.total));
       }
       setLoadError('');
     } catch (e) {
@@ -192,35 +196,43 @@ export default function CheckoutScreen() {
     router.dismissTo(`/(app)/pricing?tab=${kind ?? 'exam_prep'}` as Href);
   }
 
-  async function submitClaim() {
+  async function startPayment() {
     if (!order) return;
     setError('');
+    setNotice('');
     if (!agree) return setError('Please confirm the order details to continue.');
-    if (trxId.trim().length < 4) return setError('Enter a valid bKash Transaction ID (TrxID).');
-    const sent = Number(amount);
-    if (!Number.isFinite(sent) || sent <= 0) return setError('Enter the amount you sent.');
-    if (sender.trim() && !/^01[3-9]\d{8}$/.test(sender.trim())) {
-      return setError('Your bKash number must be 11 digits (01XXXXXXXXX).');
-    }
     setBusy(true);
     try {
-      const body = {
-        trx_id: trxId.trim().toUpperCase(),
-        amount: sent,
-        payer_account: sender.trim() || undefined,
-      };
-      if (cart) {
-        const c = await claimCart(cart.cart_id, body);
-        setCart(c);
-        setOrder(c.orders.find((x) => x.id === order.id) ?? c.orders[0]!);
-      } else {
-        setOrder(await claimOrder(order.id, body));
-      }
+      const session = await startSslcommerz(
+        cart ? { purpose: 'package_cart', cart_id: cart.cart_id } : { purpose: 'package_order', order_id: order.id },
+      );
+      setTranId(session.tran_id);
+      setGatewayUrl(session.gateway_url);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not submit payment details.');
-    } finally {
+      setError(e instanceof Error ? e.message : 'Could not start the payment.');
       setBusy(false);
     }
+  }
+
+  async function onGatewayResult(result: SslcommerzResult) {
+    setGatewayUrl(null);
+    const id = result.tranId ?? tranId;
+    if (result.status !== 'success' || !id) {
+      setBusy(false);
+      setError(result.status === 'cancelled' ? 'Payment was cancelled. No money was taken.' : 'The payment did not go through. Please try again.');
+      return;
+    }
+    setNotice('Confirming your payment…');
+    const tran = await waitForPayment(id);
+    setBusy(false);
+    setNotice('');
+    if (tran?.status === 'VALID') {
+      if (orderId) await load(String(orderId));
+      return;
+    }
+    if (tran) setError(tran.failure_reason ?? 'The payment did not go through. Please try again.');
+    else setNotice('We could not confirm the payment yet. If money was taken, access opens shortly.');
+    if (orderId) await load(String(orderId));
   }
 
   async function close() {
@@ -242,14 +254,11 @@ export default function CheckoutScreen() {
         const c = await createCart(cart.orders.map((o) => o.package_id));
         setCart(c);
         fresh = c.orders[0]!;
-        setAmount(String(c.total));
       } else {
         fresh = await createOrder(order.package_id);
-        setAmount(String(fresh.total));
       }
-      setTrxId('');
-      setSender('');
       setError('');
+      setNotice('');
       setOrder(fresh);
       router.setParams({ orderId: fresh.id });
     } catch (e) {
@@ -421,61 +430,22 @@ export default function CheckoutScreen() {
         </View>
 
         <View style={styles.bkCard}>
-          <View style={styles.bkHeader}>
-            <Text style={styles.bkBrand}>bKash Send Money</Text>
+          <View style={[styles.bkHeader, styles.sslHeader]}>
+            <Text style={styles.bkBrand}>SSLCommerz secure payment</Text>
             <Text style={styles.bkSelected}>Selected</Text>
           </View>
           <View style={styles.bkBody}>
             <Text style={styles.bkInstruction}>
-              Send the amount below to this bKash number, then fill in your TrxID.
+              Pay {formatBdt(total)} with bKash, Nagad, Rocket, Upay, card or internet banking on the secure
+              SSLCommerz page. Access opens as soon as the payment is verified.
             </Text>
-            <View style={styles.bkInfoGrid}>
-              <View style={styles.bkInfoBox}>
-                <Text style={styles.bkInfoLabel}>bKash number</Text>
-                <Text style={styles.bkInfoValue}>{bkashNumber || '—'}</Text>
-              </View>
-              <View style={styles.bkInfoBox}>
-                <Text style={styles.bkInfoLabel}>Amount to send</Text>
-                <Text style={styles.bkInfoValue}>{formatBdt(total)}</Text>
-              </View>
-            </View>
-
-            <Text style={styles.fieldLabel}>Transaction ID (TrxID) *</Text>
-            <TextInput
-              style={styles.input}
-              autoCapitalize="characters"
-              autoCorrect={false}
-              placeholder="e.g. BK7X92QA41"
-              placeholderTextColor={colors.textMuted}
-              value={trxId}
-              onChangeText={setTrxId}
-            />
-
-            <Text style={styles.fieldLabel}>Amount sent (৳) *</Text>
-            <TextInput
-              style={styles.input}
-              keyboardType="decimal-pad"
-              placeholder={String(total)}
-              placeholderTextColor={colors.textMuted}
-              value={amount}
-              onChangeText={(v) => setAmount(v.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'))}
-            />
-
-            <Text style={styles.fieldLabel}>Your bKash number (optional)</Text>
-            <TextInput
-              style={styles.input}
-              keyboardType="number-pad"
-              maxLength={11}
-              placeholder="01XXXXXXXXX"
-              placeholderTextColor={colors.textMuted}
-              value={sender}
-              onChangeText={(v) => setSender(v.replace(/\D/g, '').slice(0, 11))}
-            />
-
+            {payConfig?.sandbox ? (
+              <Text style={styles.sandboxText}>Test mode (sandbox): no real money is charged.</Text>
+            ) : null}
             <View style={styles.lockRow}>
-              <Ionicons name="lock-closed-outline" size={14} color={BKASH} />
+              <Ionicons name="lock-closed-outline" size={14} color={colors.primary} />
               <Text style={styles.lockText}>
-                Never enter PIN or OTP here. Only submit the TrxID you received after payment.
+                Enter card, PIN or OTP only on the SSLCommerz page. ProAssist never sees or stores them.
               </Text>
             </View>
           </View>
@@ -485,27 +455,31 @@ export default function CheckoutScreen() {
           <Ionicons
             name={agree ? 'checkbox' : 'square-outline'}
             size={18}
-            color={agree ? BKASH : colors.textMuted}
+            color={agree ? colors.primary : colors.textMuted}
           />
-          <Text style={styles.checkText}>
-            I verified the order details and am submitting payment information.
-          </Text>
+          <Text style={styles.checkText}>I verified the order details and agree to pay.</Text>
         </Pressable>
 
+        {notice ? <Text style={styles.pollHint}>{notice}</Text> : null}
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
         <Pressable
-          onPress={() => void submitClaim()}
-          disabled={busy}
-          style={({ pressed }) => [styles.bkashBtn, (pressed || busy) && styles.pressed]}
+          onPress={() => void startPayment()}
+          disabled={busy || payConfig?.enabled === false}
+          style={({ pressed }) => [styles.primaryBtn, (pressed || busy) && styles.pressed]}
         >
           {busy ? <ActivityIndicator color={colors.white} /> : null}
-          <Text style={styles.primaryBtnText}>Submit bKash payment</Text>
+          <Text style={styles.primaryBtnText}>Pay {formatBdt(total)}</Text>
         </Pressable>
         <Pressable onPress={() => void close()} disabled={busy} style={styles.outlineBtn}>
           <Text style={styles.outlineBtnText}>Cancel and go back</Text>
         </Pressable>
       </ScrollView>
+      <SslcommerzModal
+        url={gatewayUrl}
+        sandbox={payConfig?.sandbox ?? false}
+        onResult={(r) => void onGatewayResult(r)}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -651,6 +625,8 @@ const styles = StyleSheet.create({
   },
   lockRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 4 },
   lockText: { flex: 1, fontSize: 12, color: colors.textMuted, lineHeight: 17 },
+  sslHeader: { backgroundColor: '#0a2f5b' },
+  sandboxText: { fontSize: 12, fontWeight: '700', color: '#b45309' },
   check: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   checkText: { flex: 1, fontSize: 12, color: colors.textMuted, lineHeight: 17 },
 });

@@ -77,6 +77,22 @@ const envSchema = z.object({
   /** Groq key — Whisper transcription of viva answers. */
   GROQ_API_KEY: z.string().optional(),
   VIVA_MAX_AUDIO_MB: z.coerce.number().min(1).max(25).default(10),
+  /** This API as the payer's browser and SSLCommerz reach it (gateway callbacks are built from it). */
+  API_PUBLIC_URL: z.string().url().default('http://localhost:3001'),
+  /** Web app origin the payer returns to after the gateway. Defaults to the first CORS origin. */
+  WEB_PUBLIC_URL: z.string().url().optional(),
+  /** Deep link the mobile app's payment WebView watches for (ibaslearn://payment-result). */
+  MOBILE_PAYMENT_RETURN_URL: z.string().default('ibaslearn://payment-result'),
+  /** SSLCommerz store credentials. Unset means online payment is unavailable. */
+  SSLCOMMERZ_STORE_ID: z.string().optional(),
+  SSLCOMMERZ_STORE_PASSWD: z.string().optional(),
+  /** "false" = sandbox (sandbox.sslcommerz.com), "true" = live (securepay.sslcommerz.com). */
+  SSLCOMMERZ_IS_LIVE: z.enum(['true', 'false']).default('false'),
+  /** Optional overrides; default to API_PUBLIC_URL + /api/v1/payments/sslcommerz/{success|fail|cancel|ipn}. */
+  SSLCOMMERZ_SUCCESS_URL: z.string().url().optional(),
+  SSLCOMMERZ_FAIL_URL: z.string().url().optional(),
+  SSLCOMMERZ_CANCEL_URL: z.string().url().optional(),
+  SSLCOMMERZ_IPN_URL: z.string().url().optional(),
 });
 
 export const env = envSchema.parse(process.env);

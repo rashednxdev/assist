@@ -1434,6 +1434,90 @@ export async function cancelCart(cartId: string, user: AuthUser): Promise<CartRe
   return toCartRecord(cartId, orders);
 }
 
+/* ----------------------------- SSLCommerz checkout ----------------------------- */
+
+/** Pending orders stay open this long once the buyer is sent to the gateway. */
+const GATEWAY_HOLD_MS = 2 * 3600_000;
+
+export interface GatewayCheckout {
+  orders: IPaymentOrder[];
+  amount: number;
+  kinds: AccessPackageKind[];
+  description: string;
+}
+
+/** The pending orders of one order or cart the buyer can pay online. */
+export async function gatewayCheckoutFor(
+  ref: { orderId: string } | { cartId: string },
+  user: AuthUser,
+): Promise<GatewayCheckout> {
+  const all = 'cartId' in ref ? await loadCartOrders(ref.cartId, user) : [await loadOrder(ref.orderId, user)];
+  if (String(all[0]!.user_id) !== user.id) throw forbidden('Only the buyer can pay for this checkout');
+  if (all.every((o) => o.status === 'paid')) throw badRequest('This checkout is already paid.');
+  const pending = all.filter((o) => o.status === 'pending');
+  if (pending.length === 0) {
+    const status = all[0]!.status;
+    throw badRequest(status === 'expired' ? 'This checkout expired. Start again from the packages page.' : `This checkout is ${status}.`);
+  }
+  if (pending.some((o) => o.trx_id)) throw badRequest('A bKash payment for this checkout is already waiting for admin review.');
+  const settings = await getBillingSettings();
+  if (!settings.gateway_enabled) {
+    throw new AppError(503, 'PAYMENTS_PAUSED', 'Online payment is paused. Please try again later.');
+  }
+  const amount = roundTaka(pending.reduce((s, o) => s + o.total, 0));
+  if (amount <= 0) throw badRequest('Nothing to pay for this checkout.');
+  const until = new Date(Date.now() + GATEWAY_HOLD_MS);
+  for (const o of pending) {
+    if (!o.expires_at || o.expires_at < until) {
+      o.expires_at = until;
+      await o.save();
+    }
+  }
+  return {
+    orders: pending,
+    amount,
+    kinds: [...new Set(pending.map((o) => o.kind))],
+    description: pending.map((o) => o.package_name).join(', '),
+  };
+}
+
+/**
+ * Marks orders paid by a validated SSLCommerz payment and grants access. Idempotent; a payment that
+ * clears after its checkout lapsed or was cancelled still grants access because the money was taken.
+ */
+export async function payOrdersByGateway(
+  orderIds: string[],
+  payment: { tranId: string; bankTranId?: string | null; channelLabel?: string | null },
+): Promise<void> {
+  const orders = await PaymentOrder.find({ _id: { $in: orderIds } }).sort({ created_at: 1, _id: 1 });
+  const paidAt = new Date();
+  const newly: IPaymentOrder[] = [];
+  for (const o of orders) {
+    if (o.status !== 'paid') {
+      o.status = 'paid';
+      o.paid_at = paidAt;
+      o.method = 'sslcommerz';
+      o.gateway_payment_id = payment.tranId;
+      o.trx_id = payment.bankTranId || payment.tranId;
+      o.claimed_amount = o.total;
+      if (payment.channelLabel) o.payer_account = payment.channelLabel;
+      o.expires_at = undefined;
+      o.failure_reason = undefined;
+      await o.save();
+      newly.push(o);
+    }
+    await fulfil(o, { notify: false });
+  }
+  if (newly.length === 0) return;
+  await notifyCartPaid(newly);
+  const names = newly.map((o) => smsPackageName(o.package_name)).join(', ');
+  const total = roundTaka(newly.reduce((s, o) => s + o.total, 0));
+  await textLearningUser(
+    String(newly[0]!.user_id),
+    `Dear ProAssist User, your payment of ${formatSmsTaka(total)} BDT for ${names} is successful and your access is now active. Thank you for choosing ProAssist! Support: ${PROASSIST_SUPPORT_PHONE}`,
+  );
+}
+
 /* ---------------------------------- admin ---------------------------------- */
 
 export async function listOrdersAdmin(query: unknown) {

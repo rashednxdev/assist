@@ -1,10 +1,9 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Download, Loader2 } from 'lucide-react';
+import { CalendarDays, Download, Loader2 } from 'lucide-react';
 import {
   ARREAR_FIRST_DATE,
-  arrearPeriodStart,
   arrearMonthOptions,
   calculateSalaryArrears,
   defaultArrearMonths,
@@ -423,6 +422,126 @@ export function ArrearMonthPicker({
   );
 }
 
+const ARREAR_MONTH_COUNTS = [3, 4, 5] as const;
+
+/**
+ * First-screen month choice: 3, 4 or 5 months from the arrear start, the chosen month names, and
+ * "Modify Bill Date" for picking single months or an exact day window.
+ */
+export function ArrearMonthCountField({
+  locale,
+  months,
+  onMonthsChange,
+  fromMonth,
+  duration,
+  onDurationChange,
+}: {
+  locale: SalaryLocale;
+  months: string[];
+  onMonthsChange: (months: string[]) => void;
+  fromMonth?: string;
+  duration: SalaryBillDuration | null;
+  onDurationChange: (duration: SalaryBillDuration | null) => void;
+}) {
+  const t = salaryCopy(locale);
+  const num = (v: string | number) => localNum(locale, v);
+  const [modifying, setModifying] = useState(false);
+  const options = useMemo(
+    () => arrearMonthOptions().filter((m) => !fromMonth || m >= fromMonth),
+    [fromMonth],
+  );
+  const chosen = months.filter((m) => !fromMonth || m >= fromMonth);
+  const counts: number[] = ARREAR_MONTH_COUNTS.filter((n) => n <= options.length);
+  const countChoices: number[] = counts.length > 0 ? counts : options.length > 0 ? [options.length] : [];
+  const leadingCount =
+    !duration && chosen.length > 0 && chosen.every((m, i) => m === options[i]) && countChoices.includes(chosen.length)
+      ? chosen.length
+      : null;
+  const showDate = (iso: string) => num(isoToDdMmYyyy(iso));
+
+  return (
+    <div className="space-y-3 print:hidden">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+        <label className="space-y-1.5">
+          <span className="block text-sm font-semibold text-slate-800">{t.arrMonthCount}</span>
+          <select
+            id="arrear-month-count"
+            className="flex h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base font-semibold text-slate-900 shadow-sm focus:border-[#1566b8] focus:outline-none focus:ring-2 focus:ring-[#c5dff6]"
+            value={leadingCount != null ? String(leadingCount) : ''}
+            onChange={(e) => {
+              const n = Number(e.target.value);
+              if (!Number.isFinite(n) || n <= 0) return;
+              onDurationChange(null);
+              onMonthsChange(options.slice(0, n));
+            }}
+          >
+            <option value="" disabled>
+              {chosen.length > 0 && leadingCount == null ? t.arrMonthCountCustom : t.arrMonthCountPlaceholder}
+            </option>
+            {countChoices.map((n) => (
+              <option key={n} value={n}>
+                {t.arrMonthCountOption(num(n), n === 1)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Button
+          type="button"
+          variant="outline"
+          className={`h-11 gap-2 rounded-lg font-semibold ${
+            modifying ? 'border-[#0a2f5b] bg-[#0a2f5b] text-white hover:bg-[#0a2f5b]/90 hover:text-white' : 'border-slate-300 text-[#0a2f5b]'
+          }`}
+          onClick={() => setModifying((v) => !v)}
+          aria-expanded={modifying}
+        >
+          <CalendarDays className="h-4 w-4" />
+          {t.arrModifyBillDate}
+        </Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+        <span className="text-xs font-semibold uppercase tracking-wide text-slate-600">{t.arrMonthsChosen}</span>
+        {chosen.length > 0 ? (
+          chosen.map((m) => (
+            <span
+              key={m}
+              className="rounded-full border border-indigo-600 bg-indigo-600 px-3 py-1 text-xs font-semibold text-white"
+            >
+              {monthText(locale, m)}
+            </span>
+          ))
+        ) : (
+          <span className="text-sm font-medium text-slate-500">{t.arrMonthCountPlaceholder}</span>
+        )}
+        {duration ? (
+          <span className="basis-full text-xs font-medium text-indigo-900">
+            {t.arrDurationActive(showDate(duration.from), showDate(duration.to))}
+          </span>
+        ) : null}
+      </div>
+      {modifying ? (
+        <div className="rounded-lg border border-slate-200 bg-white p-3">
+          <ArrearMonthPicker
+            locale={locale}
+            months={months}
+            onMonthsChange={onMonthsChange}
+            fromMonth={fromMonth}
+            duration={duration}
+            onDurationChange={onDurationChange}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export interface ArrearBillPayment {
+  /** Taka per PDF through SSLCommerz; null when an approved bill, admin access or a free T.R. Form covers it. */
+  price: number | null;
+  /** This exact bill is already paid, so downloading again is free. */
+  paid: boolean;
+  sandbox: boolean;
+}
+
 export function SalaryArrearsBill({
   locale,
   grade,
@@ -433,15 +552,15 @@ export function SalaryArrearsBill({
   housingStatus,
   hraArea,
   months,
-  onMonthsChange,
   duration,
-  onDurationChange,
   extras,
   deductStamp,
   onDeductStampChange,
   onTrForm,
   accessReady,
   downloading,
+  payment,
+  notice,
   accessPanel,
   contactsPanel,
 }: {
@@ -454,9 +573,7 @@ export function SalaryArrearsBill({
   housingStatus: HousingStatus;
   hraArea: HraArea;
   months: string[];
-  onMonthsChange: (months: string[]) => void;
   duration: SalaryBillDuration | null;
-  onDurationChange: (duration: SalaryBillDuration | null) => void;
   extras: ArrearExtras;
   /** Stamp duty ৳ 10 is deducted unless the user clears this. */
   deductStamp: boolean;
@@ -464,6 +581,9 @@ export function SalaryArrearsBill({
   onTrForm: () => void;
   accessReady: boolean;
   downloading: boolean;
+  payment: ArrearBillPayment;
+  /** Payment progress or result shown beside the download buttons. */
+  notice: React.ReactNode;
   accessPanel: React.ReactNode;
   contactsPanel: React.ReactNode;
 }) {
@@ -500,7 +620,32 @@ export function SalaryArrearsBill({
   const oneTime = result ? oneTimeDeductions(t, amt, result) : [];
   const stamp = deductStamp ? 10 : 0;
   const payable = result ? result.total_net_arrear - stamp : 0;
-  const fromMonth = arrearPeriodStart(grade, oldPay, joiningDate, exceptional?.arrear_start_date)?.month;
+  const actions = (withNotice: boolean) =>
+    result ? (
+    <div className="space-y-2 print:hidden" data-pdf-exclude>
+      <div className="flex flex-wrap justify-center gap-3">
+        <Button
+          type="button"
+          size="lg"
+          onClick={onTrForm}
+          disabled={!accessReady || downloading}
+          className="gap-2 bg-emerald-700 px-8 hover:bg-emerald-800"
+        >
+          {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+          {downloading ? t.downloading : t.trFormDownload(String(salaryTrFormNo(salaryArrearTrGrade(result))))}
+        </Button>
+      </div>
+      {payment.paid ? (
+        <p className="text-center text-xs font-medium text-emerald-800">{t.payPaidNote}</p>
+      ) : payment.price != null ? (
+        <p className="mx-auto max-w-xl text-center text-xs text-slate-600">{t.payPriceNote(num(payment.price))}</p>
+      ) : null}
+      {payment.price != null && payment.sandbox ? (
+        <p className="text-center text-[11px] font-semibold text-amber-700">{t.paySandbox}</p>
+      ) : null}
+      {withNotice ? notice : null}
+    </div>
+    ) : null;
 
   return (
     <Card className="overflow-hidden border border-indigo-200 shadow-sm">
@@ -508,19 +653,19 @@ export function SalaryArrearsBill({
         <div className="text-sm font-bold">{t.billTitle}</div>
       </div>
       <CardContent className="space-y-4 p-4 sm:p-5">
-        <ArrearMonthPicker
-          locale={locale}
-          months={months}
-          onMonthsChange={onMonthsChange}
-          fromMonth={fromMonth}
-          duration={duration}
-          onDurationChange={onDurationChange}
-        />
-
         {error ? <Alert variant="error">{error}</Alert> : null}
 
         {result ? (
           <>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-emerald-300 bg-emerald-50 px-4 py-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">{t.netArrearBill}</p>
+                <p className="font-mono text-2xl font-extrabold text-emerald-950">৳ {signed(payable)}</p>
+                <p className="text-xs text-emerald-900/80">{t.inWords(takaInWords(locale, payable))}</p>
+              </div>
+            </div>
+            {actions(true)}
+
             <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm print:hidden">
               <input
                 type="checkbox"
@@ -609,10 +754,19 @@ export function SalaryArrearsBill({
                 {result.hra_protection > 0 ? (
                   <BasisRow label={t.basisHraProtection} value={tk(result.hra_protection)} />
                 ) : null}
-                <BasisRow
-                  label={t.basisMonths}
-                  value={result.rows.map((r) => monthText(locale, r.month)).join(', ')}
-                />
+                <div className="flex items-start justify-between gap-3 border-t border-border px-3 py-1.5">
+                  <span className="text-slate-700">{t.basisMonths}</span>
+                  <span className="flex flex-wrap justify-end gap-1">
+                    {[...new Set(result.rows.map((r) => r.month))].map((m) => (
+                      <span
+                        key={m}
+                        className="rounded-full border border-indigo-600 bg-indigo-600 px-2.5 py-0.5 text-xs font-semibold text-white"
+                      >
+                        {monthText(locale, m)}
+                      </span>
+                    ))}
+                  </span>
+                </div>
               </div>
             </section>
 
@@ -753,24 +907,12 @@ export function SalaryArrearsBill({
               ) : null}
             </div>
 
-            <div className="flex flex-wrap justify-center gap-3 print:hidden">
-              <Button
-                type="button"
-                size="lg"
-                onClick={onTrForm}
-                disabled={!accessReady || downloading}
-                className="gap-2 bg-indigo-700 px-8 hover:bg-indigo-800"
-              >
-                {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                {downloading
-                  ? t.downloading
-                  : t.trFormDownload(String(salaryTrFormNo(salaryArrearTrGrade(result))))}
-              </Button>
+            {actions(false)}
+
+            <div className="space-y-4" data-pdf-exclude>
+              {accessPanel}
+              {contactsPanel}
             </div>
-
-            {accessPanel}
-
-            {contactsPanel}
           </>
         ) : null}
       </CardContent>

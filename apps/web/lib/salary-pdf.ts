@@ -83,6 +83,47 @@ export function pdfFileName(...parts: string[]): string {
   return `${name || 'document'}.pdf`;
 }
 
+const ELEMENT_PDF_MARGIN = 8;
+
+/**
+ * Renders `root` as it appears on screen onto A4 portrait sheets (sliced when taller than a sheet) and
+ * downloads it. Elements marked `data-pdf-exclude` or `print:hidden` are left out.
+ */
+export async function downloadElementPdf(root: HTMLElement, fileName: string): Promise<void> {
+  const [{ toJpeg, getFontEmbedCSS }, { jsPDF }] = await Promise.all([import('html-to-image'), import('jspdf')]);
+  await document.fonts.ready;
+  const fontEmbedCSS = await getFontEmbedCSS(root).catch(() => '');
+  const dataUrl = await toJpeg(root, {
+    quality: 0.92,
+    pixelRatio: 2,
+    backgroundColor: '#ffffff',
+    fontEmbedCSS,
+    filter: (node) =>
+      !(node instanceof HTMLElement) ||
+      !(node.hasAttribute('data-pdf-exclude') || node.classList.contains('print:hidden')),
+  });
+  const img = await loadImage(dataUrl);
+  const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+  const w = A4_W - ELEMENT_PDF_MARGIN * 2;
+  const pageH = A4_H - ELEMENT_PDF_MARGIN * 2;
+  const height = (img.height * w) / img.width;
+  const pxPerMm = img.width / w;
+  for (let offset = 0, first = true; offset < height - 1; offset += pageH, first = false) {
+    if (!first) pdf.addPage('a4', 'portrait');
+    const sliceH = Math.min(pageH, height - offset);
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width;
+    canvas.height = Math.ceil(sliceH * pxPerMm);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Could not render the bill');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, -Math.floor(offset * pxPerMm));
+    pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', ELEMENT_PDF_MARGIN, ELEMENT_PDF_MARGIN, w, sliceH);
+  }
+  pdf.save(fileName);
+}
+
 /** Renders every `.tr-page` inside `root` onto its own sheet and downloads them as one PDF. */
 export async function downloadFormPdf(root: HTMLElement, fileName: string): Promise<void> {
   const [{ toJpeg, getFontEmbedCSS }, { jsPDF }] = await Promise.all([import('html-to-image'), import('jspdf')]);

@@ -9,10 +9,15 @@ import type {
   SalaryFreeCalcsSettingsRecord,
   SalaryFreeTrFormSettingsRecord,
   SalaryOfficeSettingsRecord,
+  SalaryPayPricesRecord,
+  SalaryStaffPriceRange,
   SalaryTrNotice,
 } from '@ibas/shared-types';
 import {
   SALARY_DEFAULT_BULK_SIZE,
+  SALARY_DEFAULT_PDF_PRICE,
+  SALARY_DEFAULT_STAFF_PRICE_RANGES,
+  SALARY_MIN_PDF_PRICE,
   SALARY_FREE_ARREARS_CALCS,
   SALARY_MAX_FREE_CALCS,
   SALARY_MAX_FREE_TR_COUNT,
@@ -91,7 +96,8 @@ function BulkSizeEditor() {
         <CardTitle className="text-base">Bill bulk size & price</CardTitle>
         <CardDescription>
           Users request one or more bulks. A request for 2 bulks asks for {plural(bulkSize * 2, 'bill')}. The price per
-          bulk is only for admins — it suggests how much to charge on approval.
+          bulk is only for admins — it suggests how much to charge on approval. Online prices (per PDF and for staff
+          bill employees) are set in the card below.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -129,6 +135,161 @@ function BulkSizeEditor() {
             {saving ? 'Saving…' : 'Save'}
           </Button>
         </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+interface RangeDraft {
+  from: string;
+  to: string;
+  rate: string;
+}
+
+const toDraft = (r: SalaryStaffPriceRange): RangeDraft => ({ from: String(r.from), to: String(r.to), rate: String(r.rate) });
+
+/** What users pay through SSLCommerz: one arrear bill / T.R. Form PDF, and Staff Arrear Bill employees by range. */
+function PayPricesEditor() {
+  const [pdfPrice, setPdfPrice] = useState(String(SALARY_DEFAULT_PDF_PRICE));
+  const [ranges, setRanges] = useState<RangeDraft[]>(SALARY_DEFAULT_STAFF_PRICE_RANGES.map(toDraft));
+  const [loaded, setLoaded] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    apiFetch<{ data: SalaryPayPricesRecord }>('/salary/admin/pay-prices')
+      .then((res) => {
+        setPdfPrice(String(res.data.pdf_price));
+        setRanges(res.data.staff_price_ranges.map(toDraft));
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load'))
+      .finally(() => setLoaded(true));
+  }, []);
+
+  function update(index: number, patch: Partial<RangeDraft>) {
+    setRanges((list) => list.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+  }
+
+  async function save() {
+    const pdf = Number(pdfPrice);
+    if (!Number.isInteger(pdf) || pdf < SALARY_MIN_PDF_PRICE) {
+      setError(`Enter a whole Taka charge per PDF of at least ৳ ${SALARY_MIN_PDF_PRICE} (the gateway minimum).`);
+      return;
+    }
+    const parsed = ranges.map((r) => ({ from: Number(r.from), to: Number(r.to), rate: Number(r.rate) }));
+    if (parsed.some((r) => !Number.isInteger(r.from) || !Number.isInteger(r.to) || !Number.isInteger(r.rate))) {
+      setError('Every range needs whole numbers for from, to and the price per employee.');
+      return;
+    }
+    setSaving(true);
+    setStatus('');
+    setError('');
+    try {
+      const res = await apiFetch<{ data: SalaryPayPricesRecord }>('/salary/admin/pay-prices', {
+        method: 'PUT',
+        body: JSON.stringify({ pdf_price: pdf, staff_price_ranges: parsed }),
+      });
+      setPdfPrice(String(res.data.pdf_price));
+      setRanges(res.data.staff_price_ranges.map(toDraft));
+      setStatus('Saved. New prices apply to the next payment; payments already made are not changed.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Online payment prices (SSLCommerz)</CardTitle>
+        <CardDescription>
+          The charge for each arrear bill / T.R. Form download when the user has no approved bill, and the price per
+          employee when a user buys places for the Office Staff Arrear Bill. A user who buys 12 employees in a range
+          priced ৳ 15 pays ৳ 180 and can then add 12 employees.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {status ? <Alert variant="success">{status}</Alert> : null}
+        {error ? <Alert variant="error">{error}</Alert> : null}
+        {!loaded ? (
+          <p className="text-sm text-muted">Loading…</p>
+        ) : (
+          <>
+            <div className="w-56 space-y-1">
+              <Label htmlFor="pdf-charge" className="text-xs">
+                Charge per PDF download (৳)
+              </Label>
+              <Input
+                id="pdf-charge"
+                type="number"
+                min={SALARY_MIN_PDF_PRICE}
+                inputMode="numeric"
+                value={pdfPrice}
+                onChange={(e) => setPdfPrice(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-sm font-semibold">Staff arrear bill — price per employee by range</p>
+              {ranges.map((r, i) => (
+                <div key={i} className="grid items-end gap-2 sm:grid-cols-[repeat(3,minmax(0,1fr))_auto]">
+                  <div className="space-y-1">
+                    <Label htmlFor={`range-from-${i}`} className="text-xs">
+                      From (employees)
+                    </Label>
+                    <Input id={`range-from-${i}`} type="number" min={1} inputMode="numeric" value={r.from} onChange={(e) => update(i, { from: e.target.value })} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor={`range-to-${i}`} className="text-xs">
+                      To (employees)
+                    </Label>
+                    <Input id={`range-to-${i}`} type="number" min={1} inputMode="numeric" value={r.to} onChange={(e) => update(i, { to: e.target.value })} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor={`range-rate-${i}`} className="text-xs">
+                      Price per employee (৳)
+                    </Label>
+                    <Input id={`range-rate-${i}`} type="number" min={1} inputMode="numeric" value={r.rate} onChange={(e) => update(i, { rate: e.target.value })} />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-label="Remove range"
+                    disabled={ranges.length <= 1}
+                    onClick={() => setRanges((list) => list.filter((_, idx) => idx !== i))}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              ))}
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="gap-1.5"
+                  disabled={ranges.length >= 20}
+                  onClick={() =>
+                    setRanges((list) => {
+                      const last = list[list.length - 1];
+                      const start = last ? Number(last.to) + 1 : 1;
+                      return [...list, { from: String(start), to: String(start + 49), rate: last?.rate ?? '10' }];
+                    })
+                  }
+                >
+                  <Plus className="h-4 w-4" />
+                  Add range
+                </Button>
+                <Button type="button" onClick={() => void save()} disabled={saving}>
+                  {saving ? 'Saving…' : 'Save prices'}
+                </Button>
+              </div>
+              <p className="text-xs text-muted">Ranges must not overlap. A user can only buy a number of employees that falls inside a range.</p>
+            </div>
+          </>
+        )}
       </CardContent>
     </Card>
   );
@@ -616,6 +777,7 @@ export function SalaryAccessSettings() {
   return (
     <div className="space-y-6">
       <BulkSizeEditor />
+      <PayPricesEditor />
       <OfficeSettingsEditor />
       <FreeCalcsEditor />
       <TrNoticeVisibilityEditor />

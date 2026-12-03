@@ -45,6 +45,7 @@ import { contactsRouter } from './domains/contacts/contacts.routes.js';
 import { bloodBankRouter } from './domains/blood-bank/blood-bank.routes.js';
 import { deductionsRouter } from './domains/deductions/deductions.routes.js';
 import { vivaRouter } from './domains/viva/viva.routes.js';
+import { accountsRouter, paymentsRouter } from './domains/payments/payments.routes.js';
 import { mobileForceUpdateGuard } from './middleware/mobileForceUpdate.js';
 
 export function createApp(): Application {
@@ -119,6 +120,8 @@ export function createApp(): Application {
   app.use('/api/v1/toolkit', toolkitRouter);
   app.use('/api/v1/schedule', scheduleRouter);
   app.use('/api/v1/billing', billingRouter);
+  app.use('/api/v1/payments', paymentsRouter);
+  app.use('/api/v1/admin/accounts', accountsRouter);
   app.use('/api/v1/exam-prep', examPrepRouter);
   app.use('/api/v1/community', communityRouter);
   app.use('/api/v1/org', orgRouter);

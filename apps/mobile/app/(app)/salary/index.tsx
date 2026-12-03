@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -36,8 +36,13 @@ import {
   type PayGrade,
   type Salary2026Result,
   type SubstantiveGrade,
+  type PaymentsConfig,
+  type SalaryBillAccessRecord,
+  type SalaryBillPaymentDto,
 } from '@ibas/shared-types';
 import { BookEmpty } from '@/components/books/BookStates';
+import { SslcommerzModal, type SslcommerzResult } from '@/components/payments/SslcommerzModal';
+import { fetchPaymentsConfig, startSslcommerz, waitForPayment } from '@/lib/billing-api';
 import { LocaleToggle } from '@/components/calc/LocaleToggle';
 import { SalaryArrearsCard } from '@/components/salary/SalaryArrearsCard';
 import { PickerSheet, SelectField } from '@/components/ui/PickerSheet';
@@ -221,6 +226,16 @@ export default function SalaryOn2026Screen() {
   const [trNid, setTrNid] = useState('');
   const [trOpCode, setTrOpCode] = useState('');
   const [picker, setPicker] = useState<PickerKind | null>(null);
+  const [gatewayUrl, setGatewayUrl] = useState<string | null>(null);
+  const [pendingTranId, setPendingTranId] = useState<string | null>(null);
+  const [paidBill, setPaidBill] = useState<{ tran_id: string; key: string } | null>(null);
+  const [payConfig, setPayConfig] = useState<PaymentsConfig | null>(null);
+
+  useEffect(() => {
+    fetchPaymentsConfig()
+      .then(setPayConfig)
+      .catch(() => setPayConfig(null));
+  }, []);
 
   const allowed = canReadAnyModule(user, ['SALARY']);
   const t = salaryCopy(locale);
@@ -286,24 +301,106 @@ export default function SalaryOn2026Screen() {
     scrollRef.current?.scrollTo({ y: Math.max(0, inputsY.current - spacing.sm), animated: true });
   }
 
+  function trBill(draft: NonNullable<typeof trDraft>): SalaryBillPaymentDto {
+    return {
+      kind: draft.formNo === 15 ? 'tr_form_15' : 'tr_form_13',
+      grade,
+      old_pay: oldPay,
+      months: [...new Set(draft.result.rows.map((row) => row.month))],
+      net_total: draft.result.total_net_arrear,
+      stamp_duty: draft.stamp,
+    };
+  }
+
+  function billKey(bill: SalaryBillPaymentDto): string {
+    return `${bill.kind}|${bill.grade}|${bill.old_pay}|${[...bill.months].sort().join(',')}`;
+  }
+
   async function confirmTr() {
     if (!trDraft) return;
     if (!trName.trim()) {
       Alert.alert(t.nameRequired);
       return;
     }
+    const bill = trBill(trDraft);
+    const paid = paidBill?.key === billKey(bill) ? paidBill.tran_id : undefined;
     setDownloading(true);
+    if (!paid) {
+      try {
+        const access = await apiFetch<{ data: SalaryBillAccessRecord }>('/salary/access')
+          .then((r) => r.data)
+          .catch(() => null);
+        const covered =
+          access && (access.unlimited || access.remaining > 0 || access.free_tr_form === 'available');
+        if (!covered) {
+          const price = access?.pdf_price ?? 20;
+          const proceed = await new Promise<boolean>((resolve) => {
+            Alert.alert(
+              'Payment summary',
+              `Employee: ${trName.trim()}\nDocument: T.R. Form ${trDraft.formNo}\nNet arrear: ৳ ${formatTaka(
+                trDraft.result.total_net_arrear - trDraft.stamp,
+              )}\n\nCharge: ৳ ${price}`,
+              [
+                { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+                { text: `Proceed to Payment · ৳ ${price}`, onPress: () => resolve(true) },
+              ],
+              { cancelable: true, onDismiss: () => resolve(false) },
+            );
+          });
+          if (!proceed) {
+            setDownloading(false);
+            return;
+          }
+          const session = await startSslcommerz({ purpose: 'salary_bill', bill });
+          setPayConfig((prev) => prev ?? { enabled: true, sandbox: session.sandbox });
+          setPendingTranId(session.tran_id);
+          setGatewayUrl(session.gateway_url);
+          return;
+        }
+      } catch (err) {
+        setDownloading(false);
+        Alert.alert(err instanceof Error ? err.message : t.calcError);
+        return;
+      }
+    }
+    await finishTr(bill, paid);
+  }
+
+  async function onGatewayResult(result: SslcommerzResult) {
+    setGatewayUrl(null);
+    const tranId = result.tranId ?? pendingTranId;
+    setPendingTranId(null);
+    if (!trDraft || result.status !== 'success' || !tranId) {
+      setDownloading(false);
+      if (result.status !== 'success') {
+        Alert.alert(
+          result.status === 'cancelled'
+            ? 'Payment was cancelled. No money was taken.'
+            : 'The payment did not go through. Please try again.',
+        );
+      }
+      return;
+    }
+    const tran = await waitForPayment(tranId);
+    if (tran?.status !== 'VALID') {
+      setDownloading(false);
+      Alert.alert(
+        tran?.failure_reason ??
+          (tran ? 'The payment did not go through. Please try again.' : 'We could not confirm the payment yet. Try downloading again in a minute.'),
+      );
+      return;
+    }
+    const bill = trBill(trDraft);
+    setPaidBill({ tran_id: tranId, key: billKey(bill) });
+    await finishTr(bill, tranId);
+  }
+
+  async function finishTr(bill: SalaryBillPaymentDto, paymentTranId?: string) {
+    if (!trDraft) return;
     try {
       await apiFetch('/salary/bills', {
         method: 'POST',
-        body: JSON.stringify({
-          kind: trDraft.formNo === 15 ? 'tr_form_15' : 'tr_form_13',
-          grade,
-          old_pay: oldPay,
-          months: trDraft.result.rows.map((row) => row.month),
-          net_total: trDraft.result.total_net_arrear,
-          stamp_duty: trDraft.stamp,
-        }),
+        body: JSON.stringify({ ...bill, ...(paymentTranId ? { payment_tran_id: paymentTranId } : {}) }),
       });
       await shareSalaryTrForm({
         formNo: trDraft.formNo,
@@ -613,7 +710,13 @@ export default function SalaryOn2026Screen() {
         ) : null}
       </ScrollView>
 
-      <Modal visible={trDraft != null} transparent animationType="fade" onRequestClose={() => setTrDraft(null)}>
+      <SslcommerzModal url={gatewayUrl} sandbox={payConfig?.sandbox ?? false} onResult={(r) => void onGatewayResult(r)} />
+      <Modal
+        visible={trDraft != null && gatewayUrl == null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setTrDraft(null)}
+      >
         <Pressable style={styles.backdrop} onPress={() => setTrDraft(null)}>
           <Pressable style={styles.dialog} onPress={() => undefined}>
             <ScrollView

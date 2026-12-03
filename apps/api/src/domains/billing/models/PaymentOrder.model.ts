@@ -58,7 +58,7 @@ const schema = new Schema<IPaymentOrder>(
     charge_label: { type: String, default: 'Charge' },
     total: { type: Number, required: true },
     currency: { type: String, default: 'BDT' },
-    method: { type: String, enum: ['bkash_demo', 'manual', 'free'], required: true },
+    method: { type: String, enum: ['sslcommerz', 'bkash_demo', 'manual', 'free'], required: true },
     status: { type: String, enum: ['pending', 'paid', 'failed', 'cancelled', 'expired'], default: 'pending' },
     failure_reason: { type: String },
     payer_account: { type: String },

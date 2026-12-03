@@ -7,6 +7,10 @@ export interface ISalarySettings extends Document {
   bulk_size: number | null;
   /** Null means 0 (no suggested price). Taka per bulk for admin suggestions. */
   bulk_price: number | null;
+  /** Null means SALARY_DEFAULT_PDF_PRICE. Taka per download paid through SSLCommerz. */
+  pdf_price: number | null;
+  /** Null means SALARY_DEFAULT_STAFF_PRICE_RANGES. Taka per staff bill employee, by range. */
+  staff_price_ranges: Array<{ from: number; to: number; rate: number }> | null;
   /** Null means "Others" is allowed. */
   others_allowed: boolean | null;
   /** Periods the free single T.R. Form was on; users registered inside one get it. `to` null = still on. */
@@ -35,6 +39,18 @@ const schema = new Schema<ISalarySettings>(
     },
     bulk_size: { type: Number, default: null, min: 1 },
     bulk_price: { type: Number, default: null, min: 0 },
+    pdf_price: { type: Number, default: null, min: 10 },
+    staff_price_ranges: {
+      type: [
+        {
+          _id: false,
+          from: { type: Number, required: true, min: 1 },
+          to: { type: Number, required: true, min: 1 },
+          rate: { type: Number, required: true, min: 1 },
+        },
+      ],
+      default: null,
+    },
     others_allowed: { type: Boolean, default: null },
     free_tr_periods: {
       type: [{ _id: false, from: { type: Date, required: true }, to: { type: Date, default: null } }],

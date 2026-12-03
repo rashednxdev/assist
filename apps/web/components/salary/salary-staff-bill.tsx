@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Building2, Download, Loader2, Pencil, Plus, ShieldCheck, Trash2, Users, X } from 'lucide-react';
+import { Building2, Download, Loader2, Pencil, Plus, ShieldCheck, ShoppingCart, Trash2, Users, X } from 'lucide-react';
 import {
   NPS_2015,
   PAY_GRADES,
   isIsoDate,
   SALARY_BILL_LIMIT_CODE,
   SALARY_CALC_LIMIT_CODE,
+  SALARY_STAFF_PAYMENT_CODE,
   calculateStaffArrears,
   formatTaka,
   asksJoiningDate,
@@ -16,6 +17,8 @@ import {
   type HousingStatus,
   type HraArea,
   type PayGrade,
+  type PaymentTransactionRecord,
+  type SslcommerzInitResult,
   type SalaryArrearResult,
   type SalaryBillAccessRecord,
   type SalaryBillDuration,
@@ -28,7 +31,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ArrearMonthPicker } from '@/components/salary/salary-arrears-bill';
+import { ArrearMonthCountField } from '@/components/salary/salary-arrears-bill';
+import { SalaryStaffPayDialog } from '@/components/salary/salary-staff-pay-dialog';
 import { missingSelectClass } from '@/components/salary/salary-arrears-dialog';
 import { SalaryBulkRequestDialog } from '@/components/salary/salary-bill-access';
 import { TrForm15Staff, type TrStaffEntry, type TrStaffOfficeGroup } from '@/components/salary/tr-form-15';
@@ -45,6 +49,9 @@ import { ApiError, apiFetch } from '@/lib/api-client';
 import { preparedStampBn } from '@/lib/bangla-format';
 import { downloadFormPdf, pdfFileName } from '@/lib/salary-pdf';
 import { HRA_AREAS, hraAreaText, localNum, salaryCopy, type SalaryLocale } from '@/lib/salary-i18n';
+
+/** sessionStorage key holding the SSLCommerz tran_id of a staff employee-places payment in progress. */
+export const SALARY_STAFF_PAY_KEY = 'salary-staff-pay-v1';
 
 const selectClass =
   'flex h-10 w-full rounded-md border border-amber-300 bg-white px-3 text-sm font-medium focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-200 disabled:cursor-not-allowed disabled:bg-slate-100';
@@ -736,6 +743,9 @@ export function SalaryStaffBill({
   officeLabel,
   officeLocked,
   operationCode = '',
+  payReturn = null,
+  onPayReturnHandled,
+  sandbox = false,
   accessPanel,
   contactsPanel,
 }: {
@@ -750,6 +760,10 @@ export function SalaryStaffBill({
   /** The office name comes from the user's "Others" office and cannot be edited on the form. */
   officeLocked: boolean;
   operationCode?: string;
+  /** The gateway's return after buying employee places, passed down by the page. */
+  payReturn?: { tran_id: string; status: string } | null;
+  onPayReturnHandled?: () => void;
+  sandbox?: boolean;
   accessPanel: React.ReactNode;
   contactsPanel: React.ReactNode;
 }) {
@@ -770,6 +784,11 @@ export function SalaryStaffBill({
   const [consolIds, setConsolIds] = useState<Array<string | null> | null>(null);
   const [bulkDialog, setBulkDialog] = useState(false);
   const [bulkMessage, setBulkMessage] = useState('');
+  const [buyOpen, setBuyOpen] = useState(false);
+  const [buyMessage, setBuyMessage] = useState('');
+  const [buyError, setBuyError] = useState('');
+  const [buying, setBuying] = useState(false);
+  const [payNotice, setPayNotice] = useState<{ tone: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [error, setError] = useState('');
   const [downloading, setDownloading] = useState(false);
   const [sign, setSign] = useState<StaffSignInput>({ enabled: true, name: '', post: '' });
@@ -843,15 +862,79 @@ export function SalaryStaffBill({
   const stamp = stampEach * valid.length;
   const remaining = access?.remaining ?? 0;
   const unlimited = Boolean(access?.unlimited);
-  const canAddEmployee = unlimited || remaining > 0 || Boolean(access && access.bill_limit <= 0 && access.can_calculate);
+  const slotsLeft = access?.staff_slots_left ?? 0;
+  const canAddEmployee =
+    unlimited || slotsLeft > 0 || remaining > 0 || Boolean(access && access.bill_limit <= 0 && access.can_calculate);
+
+  function openBuy(message = '') {
+    setBuyMessage(message);
+    setBuyError('');
+    setBuyOpen(true);
+  }
+
+  async function startBuy(employees: number) {
+    setBuying(true);
+    setBuyError('');
+    try {
+      const res = await apiFetch<{ data: SslcommerzInitResult }>('/payments/sslcommerz/init', {
+        method: 'POST',
+        body: JSON.stringify({ purpose: 'salary_staff', employees, return_path: '/salary', client: 'web' }),
+      });
+      try {
+        sessionStorage.setItem(SALARY_STAFF_PAY_KEY, JSON.stringify(res.data.tran_id));
+      } catch {
+        // Without session storage the page still shows the places once the user returns.
+      }
+      window.location.assign(res.data.gateway_url);
+    } catch (err) {
+      setBuying(false);
+      setBuyError(err instanceof Error ? err.message : t.payFailed);
+    }
+  }
+
+  /** Confirms the payment SSLCommerz just returned from, then refreshes the available places. */
+  useEffect(() => {
+    if (!payReturn) return;
+    const { tran_id: tranId, status } = payReturn;
+    onPayReturnHandled?.();
+    if (status !== 'success') {
+      setPayNotice({ tone: 'error', text: status === 'cancelled' ? t.payCancelled : t.payFailed });
+      return;
+    }
+    void (async () => {
+      setPayNotice({ tone: 'info', text: t.payVerifying });
+      for (let attempt = 0; attempt < 6; attempt++) {
+        try {
+          const res = await apiFetch<{ data: PaymentTransactionRecord }>(`/payments/transactions/${encodeURIComponent(tranId)}`);
+          if (res.data.status === 'VALID') {
+            await refreshAccess();
+            setPayNotice({ tone: 'success', text: t.staffPaySuccess(num(res.data.staff_employees ?? 0)) });
+            return;
+          }
+          if (res.data.status !== 'PENDING') {
+            setPayNotice({ tone: 'error', text: res.data.failure_reason || t.payFailed });
+            return;
+          }
+        } catch {
+          // Keep polling; the gateway can take a few seconds to settle.
+        }
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+      }
+      setPayNotice({ tone: 'error', text: t.payPending });
+    })();
+    // Runs once per gateway return.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payReturn]);
 
   async function save(details: StaffDetails): Promise<string | null> {
     const editing = dialog?.editing;
     if (editing && salaryStaffNameChangeTooLarge(editing.name, details.name)) {
       return t.staffNameTooDifferent;
     }
-    if (!editing && access && !access.unlimited && access.bill_limit > 0 && remaining <= 0) {
-      return t.staffAddLimit(num(remaining));
+    if (!editing && access && !canAddEmployee) {
+      setDialog(null);
+      openBuy(t.staffBuyNeeded);
+      return null;
     }
     const dto: SalaryStaffDto = { ...details, staff_office_id: editing ? (editing.staff_office_id ?? null) : activeOffice };
     try {
@@ -871,13 +954,10 @@ export function SalaryStaffBill({
     } catch (err) {
       if (
         err instanceof ApiError &&
-        (err.code === SALARY_CALC_LIMIT_CODE || err.code === SALARY_BILL_LIMIT_CODE)
+        (err.code === SALARY_STAFF_PAYMENT_CODE || err.code === SALARY_CALC_LIMIT_CODE || err.code === SALARY_BILL_LIMIT_CODE)
       ) {
         setDialog(null);
-        void refreshAccess().then(() => {
-          setBulkMessage(err.message);
-          setBulkDialog(true);
-        });
+        void refreshAccess().then(() => openBuy(err.message));
         return null;
       }
       return err instanceof Error ? err.message : t.calcError;
@@ -1078,7 +1158,7 @@ export function SalaryStaffBill({
         <p className="mt-0.5 text-xs text-amber-50/90">{t.staffHint}</p>
       </div>
       <CardContent className="space-y-4 p-4 sm:p-5">
-        <ArrearMonthPicker
+        <ArrearMonthCountField
           locale={locale}
           months={months}
           onMonthsChange={onMonthsChange}
@@ -1151,9 +1231,8 @@ export function SalaryStaffBill({
           <Button
             type="button"
             onClick={() => {
-              if (!canAddEmployee && access && !unlimited && access.bill_limit > 0) {
-                setBulkMessage(t.staffAddLimit(num(remaining)));
-                setBulkDialog(true);
+              if (!canAddEmployee && access && !unlimited) {
+                openBuy(t.staffBuyNeeded);
                 return;
               }
               setDialog({ editing: null });
@@ -1164,10 +1243,21 @@ export function SalaryStaffBill({
             {t.staffAdd}
           </Button>
         </div>
-        {!unlimited && access && access.bill_limit > 0 ? (
-          <p className={`text-xs font-semibold ${remaining > 0 ? 'text-amber-900' : 'text-rose-700'}`}>
-            {t.staffAddUsesBill(num(remaining))}
-          </p>
+        {!unlimited && access ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+            <p className={`text-xs font-semibold ${canAddEmployee ? 'text-emerald-800' : 'text-rose-700'}`}>
+              {slotsLeft > 0 ? t.staffSlotsLeft(num(slotsLeft)) : canAddEmployee ? t.staffAddUsesBill(num(remaining)) : t.staffBuyNeeded}
+            </p>
+            <Button type="button" size="sm" variant="outline" className="gap-1.5 border-[#0a2f5b] text-[#0a2f5b]" onClick={() => openBuy()}>
+              <ShoppingCart className="h-3.5 w-3.5" />
+              {t.staffBuyBtn}
+            </Button>
+          </div>
+        ) : null}
+        {payNotice ? (
+          <Alert variant={payNotice.tone === 'success' ? 'success' : payNotice.tone === 'error' ? 'error' : 'info'}>
+            {payNotice.text}
+          </Alert>
         ) : null}
 
         {loadError ? (
@@ -1413,6 +1503,20 @@ export function SalaryStaffBill({
           initial={officeEdit.editing}
           onCancel={() => setOfficeEdit(null)}
           onSave={saveOffice}
+        />
+      ) : null}
+
+      {buyOpen && access ? (
+        <SalaryStaffPayDialog
+          locale={locale}
+          ranges={access.staff_price_ranges}
+          slotsLeft={slotsLeft}
+          sandbox={sandbox}
+          message={buyMessage || undefined}
+          busy={buying}
+          error={buyError}
+          onCancel={() => setBuyOpen(false)}
+          onProceed={(employees) => void startBuy(employees)}
         />
       ) : null}
 

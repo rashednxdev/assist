@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   ArrowRight,
   Calculator,
+  CheckCircle2,
   ChevronDown,
   Download,
   HeartHandshake,
@@ -52,20 +53,18 @@ import {
   type SalaryBillKind,
   SALARY_BILL_LIMIT_CODE,
   type SalaryTrNotice,
-  SALARY_CALC_LIMIT_CODE,
-  SALARY_FREE_ARREARS_CALCS,
+  type PaymentTransactionRecord,
+  type PaymentsConfig,
+  type SslcommerzInitResult,
+  PAYMENT_RETURN_PARAMS,
   salaryCanSeeDownloads,
   salaryArrearTrGrade,
   salaryTrFormNo,
 } from '@ibas/shared-types';
 import { downloadFormPdf, pdfFileName } from '@/lib/salary-pdf';
+import { SalaryPaySummaryDialog } from '@/components/salary/salary-pay-summary-dialog';
 import { preparedStampBn } from '@/lib/bangla-format';
-import {
-  SalaryArrearsDialog,
-  isChosenSubstantive,
-  nextSubstantive,
-  type ArrearsInputs,
-} from '@/components/salary/salary-arrears-dialog';
+import { isChosenSubstantive, nextSubstantive } from '@/components/salary/salary-arrears-dialog';
 import { SalaryJoiningDateField } from '@/components/salary/salary-joining-date';
 import {
   EMPTY_EXCEPTIONAL_DRAFT,
@@ -81,9 +80,9 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Alert } from '@/components/ui/alert';
-import { SalaryArrearsBill } from '@/components/salary/salary-arrears-bill';
+import { ArrearMonthCountField, SalaryArrearsBill } from '@/components/salary/salary-arrears-bill';
 import { STAMP_DUTY } from '@/components/salary/tr-form-parts';
-import { SalaryStaffBill } from '@/components/salary/salary-staff-bill';
+import { SALARY_STAFF_PAY_KEY, SalaryStaffBill } from '@/components/salary/salary-staff-bill';
 import { TrForm13 } from '@/components/salary/tr-form-13';
 import {
   EMPTY_PRINT_INFO,
@@ -98,6 +97,7 @@ import {
   hraAreaText,
   localNum,
   localTaka,
+  monthText,
   salaryCopy,
   stepText,
   type SalaryCopy,
@@ -106,6 +106,50 @@ import {
 } from '@/lib/salary-i18n';
 
 type PrintTarget = 'salary' | 'arrears' | 'trform';
+
+/** A validated SSLCommerz payment for one bill; `key` is that bill's billKey(). */
+interface PaidBill {
+  tran_id: string;
+  kind: SalaryBillKind;
+  key: string;
+}
+
+/** Calculator inputs saved across the redirect to the payment gateway. */
+interface PayReturnState {
+  bill: PaidBill;
+  grade: PayGrade;
+  oldPay: number;
+  housingStatus: HousingStatus;
+  hraArea: HraArea | '';
+  substantiveGrade: SubstantiveGrade | null;
+  joiningDateInput: string;
+  exceptional: ExceptionalDraft;
+  arrearMonths: string[];
+  billDuration: SalaryBillDuration | null;
+  deductStamp: boolean;
+  printInfo: SalaryPrintInfo;
+}
+
+const PAY_RETURN_KEY = 'salary-pay-return-v1';
+const PAID_BILL_KEY = 'salary-paid-bill-v1';
+
+function readSession<T>(key: string): T | null {
+  try {
+    const raw = sessionStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSession(key: string, value: unknown) {
+  try {
+    if (value == null) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Private mode: the bill still downloads, it just cannot be restored after a refresh.
+  }
+}
 
 const SHOW_ALLOWANCES = false;
 
@@ -246,6 +290,36 @@ function StageTotalAllowanceSummary({
         </div>
       ) : null}
     </div>
+  );
+}
+
+const CALC_SELECT =
+  'flex h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base font-semibold text-slate-900 shadow-sm focus:border-[#1566b8] focus:outline-none focus:ring-2 focus:ring-[#c5dff6] disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400';
+
+function CalcSection({
+  n,
+  title,
+  locale,
+  children,
+}: {
+  /** Omit `n` and `title` for a section that has no heading. */
+  n?: number;
+  title?: string;
+  locale: SalaryLocale;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="space-y-3 px-5 py-5 sm:px-6">
+      {n != null && title ? (
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#0a2f5b] text-xs font-bold text-white">
+            {localNum(locale, n)}
+          </span>
+          <h3 className="text-xs font-bold uppercase tracking-[0.12em] text-[#0a2f5b]">{title}</h3>
+        </div>
+      ) : null}
+      <div className="space-y-3">{children}</div>
+    </section>
   );
 }
 
@@ -602,7 +676,7 @@ export default function SalaryOn2026Page() {
   const [gross, setGross] = useState<EmployeeGrossResult | null>(null);
   const [showArrears, setShowArrears] = useState(false);
   const [showStaff, setShowStaff] = useState(false);
-  const [arrearMonths, setArrearMonths] = useState<string[]>(() => openingArrearMonths());
+  const [arrearMonths, setArrearMonths] = useState<string[]>([]);
   const [billDuration, setBillDuration] = useState<SalaryBillDuration | null>(null);
   const [exceptional, setExceptional] = useState<ExceptionalDraft>(EMPTY_EXCEPTIONAL_DRAFT);
   const [printDialog, setPrintDialog] = useState<PrintTarget | null>(null);
@@ -615,10 +689,15 @@ export default function SalaryOn2026Page() {
   const [billAccessError, setBillAccessError] = useState(false);
   const [billError, setBillError] = useState('');
   const [bulkDialog, setBulkDialog] = useState(false);
-  const [arrearsDialog, setArrearsDialog] = useState(false);
   const [deductStamp, setDeductStamp] = useState(true);
-  const [calcBlocked, setCalcBlocked] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [paidBill, setPaidBill] = useState<PaidBill | null>(null);
+  const [pendingPaid, setPendingPaid] = useState<PaidBill | null>(null);
+  const [payNotice, setPayNotice] = useState<{ tone: 'info' | 'success' | 'error'; text: string } | null>(null);
+  const [payConfig, setPayConfig] = useState<PaymentsConfig | null>(null);
+  const [paySummary, setPaySummary] = useState<{ kind: SalaryBillKind; info: SalaryPrintInfo } | null>(null);
+  const [staffPayReturn, setStaffPayReturn] = useState<{ tran_id: string; status: string } | null>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   const arrearsRef = useRef<HTMLDivElement>(null);
   const staffRef = useRef<HTMLDivElement>(null);
@@ -684,6 +763,33 @@ export default function SalaryOn2026Page() {
     arrearExtras,
   ]);
   const trFormNo = arrearResult ? salaryTrFormNo(salaryArrearTrGrade(arrearResult)) : 13;
+  const arrearFromMonth =
+    grade && stepNo > 0
+      ? arrearPeriodStart(grade, oldPay, joiningDate, exceptionalIssues?.arrear_start_date)?.month
+      : undefined;
+  const billMonths = useMemo(
+    () => (arrearResult ? [...new Set(arrearResult.rows.map((r) => r.month))] : []),
+    [arrearResult],
+  );
+  const trKind: SalaryBillKind = trFormNo === 15 ? 'tr_form_15' : 'tr_form_13';
+
+  function billKey(kind: SalaryBillKind): string {
+    return `${kind}|${grade ?? ''}|${oldPay}|${[...billMonths].sort().join(',')}`;
+  }
+
+  /** Approved bills, admin access or (for a T.R. Form) a free download cover it without paying. */
+  function coveredByAccess(kind: SalaryBillKind): boolean {
+    if (!billAccess) return false;
+    return (
+      billAccess.unlimited ||
+      billAccess.remaining > 0 ||
+      (kind !== 'arrears_pdf' && billAccess.free_tr_form === 'available')
+    );
+  }
+
+  function paidFor(kind: SalaryBillKind): PaidBill | null {
+    return paidBill && paidBill.kind === kind && paidBill.key === billKey(kind) ? paidBill : null;
+  }
 
   function resetResults() {
     setResults(null);
@@ -781,102 +887,72 @@ export default function SalaryOn2026Page() {
   }
 
   function handleArrears() {
-    setError('');
-    setArrearsDialog(true);
-  }
-
-  function openStaff() {
-    setError('');
-    setShowArrears(false);
-    setShowStaff(true);
-    scrollTo(staffRef);
-  }
-
-  function calcNote(): string | undefined {
-    if (!billAccess || billAccess.unlimited) return undefined;
-    const { free_limit, free_used, per_bill, unprinted } = billAccess.calc;
-    if (free_used < free_limit) return t.calcFreeLeft(num(free_limit - free_used), num(free_limit));
-    if (free_limit === 0 && billAccess.remaining === 0 && billAccess.free_tr_form !== 'available') return t.calcNoFree;
-    return t.calcCounted(num(unprinted), num(per_bill));
-  }
-
-  async function applyArrearsInputs(v: ArrearsInputs): Promise<string | null> {
-    if (!v.grade) return t.gradeRequired;
-    const continuing =
-      v.oldPay > 0
-        ? continuingDrawnBasic(v.grade, v.oldPay, v.joiningDate, Boolean(v.exceptional.incrementExempt))
-        : 0;
-    const issues = exceptionalToIssues(v.exceptional, continuing);
-    const start = arrearPeriodStart(v.grade, v.oldPay, v.joiningDate, issues?.arrear_start_date);
+    const g = requireGrade();
+    if (!g) return;
+    const substantive = asksSubstantiveGrade(g)
+      ? isChosenSubstantive(g, substantiveGrade)
+        ? substantiveGrade
+        : null
+      : (g as SubstantiveGrade);
+    if (!substantive) {
+      setError(t.substantiveRequired);
+      document.getElementById('substantiveGrade')?.focus();
+      return;
+    }
+    if (arrearMonths.length === 0) {
+      setError(t.arrMonthCountRequired);
+      document.getElementById('arrear-month-count')?.focus();
+      return;
+    }
     let months = arrearMonths;
-    if (start) {
-      months = arrearMonths.filter((m) => m >= start.month);
-      if (months.length === 0) months = arrearMonthOptions().filter((m) => m >= start.month);
-      if (months.length === 0) return t.joiningFuture;
+    if (arrearFromMonth) {
+      months = arrearMonths.filter((m) => m >= arrearFromMonth);
+      if (months.length === 0) months = arrearMonthOptions().filter((m) => m >= arrearFromMonth);
+      if (months.length === 0) {
+        setError(t.joiningFuture);
+        return;
+      }
     }
     let netTotal: number;
     try {
       netTotal = calculateSalaryArrears({
-        grade: v.grade,
-        old_pay: v.oldPay,
-        substantive_grade: v.substantiveGrade,
-        housing_status: v.housingStatus,
-        hra_area: v.hraArea || 'other',
+        grade: g,
+        old_pay: oldPay,
+        substantive_grade: substantive,
+        housing_status: housingStatus,
+        hra_area: calcHraArea,
         months,
         duration: billDuration,
-        joining_date: v.joiningDate,
-        exceptional: issues,
-        excess_rr: false,
-        excess_puja: v.exceptional.excessPuja,
+        joining_date: joiningDate,
+        exceptional: exceptionalIssues,
+        ...arrearExtras,
       }).total_net_arrear;
     } catch (err) {
-      return err instanceof Error ? err.message : t.calcError;
+      setError(err instanceof Error ? err.message : t.calcError);
+      return;
     }
-    try {
-      const res = await apiFetch<{ data: SalaryBillAccessRecord }>('/salary/arrears-calc', {
-        method: 'POST',
-        body: JSON.stringify({ grade: v.grade, old_pay: v.oldPay, months, net_total: netTotal }),
-      });
-      setBillAccess(res.data);
-    } catch (err) {
-      if (err instanceof ApiError && err.code === SALARY_CALC_LIMIT_CODE) {
-        setArrearsDialog(false);
-        setShowArrears(false);
-        setCalcBlocked(true);
-        const freeLimit = billAccess?.calc.free_limit ?? SALARY_FREE_ARREARS_CALCS;
-        setError(freeLimit > 0 ? t.calcLimit(num(freeLimit)) : t.calcNoFree);
-        void loadBillAccess();
-        return null;
-      }
-      return err instanceof Error ? err.message : t.calcError;
-    }
-    setCalcBlocked(false);
-    const changed =
-      v.grade !== grade ||
-      v.oldPay !== oldPay ||
-      v.housingStatus !== housingStatus ||
-      v.hraArea !== hraArea ||
-      v.substantiveGrade !== substantiveGrade ||
-      v.joiningDate !== joiningDate ||
-      JSON.stringify(v.exceptional) !== JSON.stringify(exceptional);
-    if (changed) {
-      setResults(null);
-      setGross(null);
-    }
-    setGrade(v.grade);
-    setOldPay(v.oldPay);
-    setHousingStatus(v.housingStatus);
-    setHraArea(v.hraArea);
-    setSubstantiveGrade(v.substantiveGrade);
-    if (v.joiningDate) setJoiningDateInput(v.joiningDate);
-    setExceptional(v.exceptional);
-    setArrearMonths(months);
-    setArrearsDialog(false);
     setError('');
+    setSubstantiveGrade(substantive);
+    setArrearMonths(months);
     setShowStaff(false);
     setShowArrears(true);
+    setPayNotice(null);
     scrollTo(arrearsRef);
-    return null;
+    // Usage record only; downloads are paid separately, so the calculation quota no longer hides the bill.
+    apiFetch<{ data: SalaryBillAccessRecord }>('/salary/arrears-calc', {
+      method: 'POST',
+      body: JSON.stringify({ grade: g, old_pay: oldPay, months, net_total: netTotal }),
+    })
+      .then((res) => setBillAccess(res.data))
+      .catch(() => undefined);
+  }
+
+  function openStaff() {
+    setError('');
+    if (arrearMonths.length === 0) setArrearMonths(openingArrearMonths());
+    setShowArrears(false);
+    setShowStaff(true);
+    scrollTo(staffRef);
   }
 
   function updatePrintPageBreaks() {
@@ -981,11 +1057,172 @@ export default function SalaryOn2026Page() {
     );
   }
 
-  function openApprovedTrForm() {
-    if (!billAccess?.can_bill) {
-      setBulkDialog(true);
+  /** Sends the bill to SSLCommerz; the inputs are kept so the page can rebuild the bill on return. */
+  async function startPayment(kind: SalaryBillKind, info: SalaryPrintInfo) {
+    if (!arrearResult || !grade) return;
+    setPaying(true);
+    setPayNotice({ tone: 'info', text: t.payRedirecting });
+    try {
+      const res = await apiFetch<{ data: SslcommerzInitResult }>('/payments/sslcommerz/init', {
+        method: 'POST',
+        body: JSON.stringify({
+          purpose: 'salary_bill',
+          bill: {
+            kind,
+            grade,
+            old_pay: oldPay,
+            months: billMonths,
+            net_total: arrearResult.total_net_arrear,
+            stamp_duty: kind !== 'arrears_pdf' && deductStamp ? STAMP_DUTY : 0,
+          },
+          return_path: '/salary',
+          client: 'web',
+        }),
+      });
+      const saved: PayReturnState = {
+        bill: { tran_id: res.data.tran_id, kind, key: billKey(kind) },
+        grade,
+        oldPay,
+        housingStatus,
+        hraArea,
+        substantiveGrade,
+        joiningDateInput,
+        exceptional,
+        arrearMonths,
+        billDuration,
+        deductStamp,
+        printInfo: info,
+      };
+      writeSession(PAY_RETURN_KEY, saved);
+      window.location.assign(res.data.gateway_url);
+    } catch (err) {
+      setPaying(false);
+      setPaySummary(null);
+      setPayNotice({ tone: 'error', text: err instanceof Error ? err.message : t.payFailed });
+    }
+  }
+
+  /**
+   * Records the download (approved bill, free T.R. Form or a paid transaction) and saves the PDF.
+   * Without access or payment for this exact bill, the payment summary opens instead.
+   */
+  async function downloadBill(kind: SalaryBillKind, info: SalaryPrintInfo, paidTranId?: string) {
+    if (!arrearResult || !grade) return;
+    const tranId = paidTranId ?? paidFor(kind)?.tran_id;
+    if (!tranId && !coveredByAccess(kind)) {
+      setPaySummary({ kind, info });
       return;
     }
+    setBillError('');
+    try {
+      const res = await apiFetch<{ data: SalaryBillAccessRecord }>('/salary/bills', {
+        method: 'POST',
+        body: JSON.stringify({
+          kind,
+          grade,
+          old_pay: oldPay,
+          months: billMonths,
+          net_total: arrearResult.total_net_arrear,
+          stamp_duty: kind !== 'arrears_pdf' && deductStamp ? STAMP_DUTY : 0,
+          ...(tranId ? { payment_tran_id: tranId } : {}),
+        }),
+      });
+      setBillAccess(res.data);
+    } catch (err) {
+      if (!tranId && err instanceof ApiError && err.code === SALARY_BILL_LIMIT_CODE) {
+        await loadBillAccess();
+        setPaySummary({ kind, info });
+        return;
+      }
+      setBillError(err instanceof Error ? err.message : t.calcError);
+      return;
+    }
+    if (kind === 'arrears_pdf') setPrintMode('arrears');
+    else await downloadTrForm(info.employee);
+  }
+
+  async function confirmPaid(bill: PaidBill) {
+    setPayNotice({ tone: 'info', text: t.payVerifying });
+    for (let attempt = 0; attempt < 6; attempt++) {
+      try {
+        const res = await apiFetch<{ data: PaymentTransactionRecord }>(
+          `/payments/transactions/${encodeURIComponent(bill.tran_id)}`,
+        );
+        if (res.data.status === 'VALID') {
+          setPaidBill(bill);
+          writeSession(PAID_BILL_KEY, bill);
+          setPayNotice({ tone: 'success', text: t.paySuccess });
+          setPendingPaid(bill);
+          return;
+        }
+        if (res.data.status !== 'PENDING') {
+          setPayNotice({ tone: 'error', text: res.data.failure_reason || t.payFailed });
+          return;
+        }
+      } catch {
+        // Keep polling; the gateway can take a few seconds to settle.
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+    }
+    setPayNotice({ tone: 'error', text: t.payPending });
+  }
+
+  useEffect(() => {
+    apiFetch<{ data: PaymentsConfig }>('/payments/config')
+      .then((res) => setPayConfig(res.data))
+      .catch(() => setPayConfig(null));
+    setPaidBill(readSession<PaidBill>(PAID_BILL_KEY));
+
+    const params = new URLSearchParams(window.location.search);
+    const tranId = params.get(PAYMENT_RETURN_PARAMS.tranId);
+    const status = params.get(PAYMENT_RETURN_PARAMS.status);
+    if (!tranId || !status) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    if (readSession<string>(SALARY_STAFF_PAY_KEY) === tranId) {
+      writeSession(SALARY_STAFF_PAY_KEY, null);
+      setArrearMonths(openingArrearMonths());
+      setShowStaff(true);
+      setStaffPayReturn({ tran_id: tranId, status });
+      scrollTo(staffRef);
+      return;
+    }
+    const saved = readSession<PayReturnState>(PAY_RETURN_KEY);
+    writeSession(PAY_RETURN_KEY, null);
+    if (saved?.bill.tran_id === tranId) {
+      setGrade(saved.grade);
+      setOldPay(saved.oldPay);
+      setHousingStatus(saved.housingStatus);
+      setHraArea(saved.hraArea);
+      setSubstantiveGrade(saved.substantiveGrade);
+      setJoiningDateInput(saved.joiningDateInput);
+      setExceptional(saved.exceptional);
+      setArrearMonths(saved.arrearMonths);
+      setBillDuration(saved.billDuration);
+      setDeductStamp(saved.deductStamp);
+      setPrintInfo(saved.printInfo);
+      setShowArrears(true);
+      scrollTo(arrearsRef);
+    }
+    if (status === 'success') {
+      if (saved?.bill.tran_id === tranId) void confirmPaid(saved.bill);
+      else setPayNotice({ tone: 'info', text: t.paySuccess });
+    } else {
+      setPayNotice({ tone: 'error', text: status === 'cancelled' ? t.payCancelled : t.payFailed });
+    }
+    // Runs once on load to pick up the gateway's return.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!pendingPaid || !arrearResult || !grade) return;
+    // The restored inputs must rebuild the bill that was paid for before it is downloaded.
+    if (billKey(pendingPaid.kind) !== pendingPaid.key) return;
+    setPendingPaid(null);
+    void downloadBill(pendingPaid.kind, printInfo, pendingPaid.tran_id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingPaid, arrearResult, grade]);
+
+  function openApprovedTrForm() {
     if (isFreeTrDownload()) {
       openFreeTrForm();
       return;
@@ -1036,34 +1273,10 @@ export default function SalaryOn2026Page() {
       }
     }
     if (target === 'arrears' || target === 'trform') {
-      if (!arrearResult || !grade) return;
-      const kind: SalaryBillKind =
-        target === 'trform' ? (trFormNo === 15 ? 'tr_form_15' : 'tr_form_13') : 'arrears_pdf';
-      setBillError('');
-      try {
-        const res = await apiFetch<{ data: SalaryBillAccessRecord }>('/salary/bills', {
-          method: 'POST',
-          body: JSON.stringify({
-            kind,
-            grade,
-            old_pay: oldPay,
-            months: arrearResult.rows.map((r) => r.month),
-            net_total: arrearResult.total_net_arrear,
-            stamp_duty: target === 'trform' && deductStamp ? STAMP_DUTY : 0,
-          }),
-        });
-        setBillAccess(res.data);
-      } catch (err) {
-        setBillError(err instanceof Error ? err.message : t.calcError);
-        if (err instanceof ApiError && err.code === SALARY_BILL_LIMIT_CODE) {
-          await loadBillAccess();
-          setBulkDialog(true);
-        }
-        return;
-      }
+      await downloadBill(target === 'trform' ? trKind : 'arrears_pdf', info);
+      return;
     }
-    if (target === 'trform') await downloadTrForm(info.employee);
-    else setPrintMode(target);
+    if (target) setPrintMode(target);
   }
 
   async function handleShare() {
@@ -1140,20 +1353,31 @@ export default function SalaryOn2026Page() {
           <SalaryHelpRail locale={locale} isAdmin={isPlatformAdmin(me)} />
         </aside>
 
-        <Card id="salary-calculator" className="salary-print-hide scroll-mt-4 shadow-sm">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">{t.currentPay}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-1.5">
+        <Card
+          id="salary-calculator"
+          className="salary-print-hide scroll-mt-4 overflow-hidden rounded-2xl border border-slate-200 shadow-md"
+        >
+          <div className="bg-gradient-to-r from-[#0a2f5b] via-[#0f427d] to-[#1566b8] px-5 py-4 text-white sm:px-6">
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/25">
+                <Calculator className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-base font-bold tracking-tight sm:text-lg">{t.currentPay}</h2>
+                <p className="text-xs text-[#c5dff6]">{t.calcSubtitle}</p>
+              </div>
+            </div>
+          </div>
+          <CardContent className="divide-y divide-slate-200 p-0">
+            <CalcSection n={1} title={t.calcStepPay} locale={locale}>
               <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
                 <div className="space-y-1.5">
-                  <Label htmlFor="grade" className="text-sm font-bold">
+                  <Label htmlFor="grade" className="text-sm font-semibold text-slate-800">
                     {t.grade}
                   </Label>
                   <select
                     id="grade"
-                    className="flex h-11 w-full rounded-md border-2 border-[#7eb6ea] bg-[#f4f9fd]/60 px-3 text-base font-semibold ring-2 ring-[#d7e4ee] focus:border-[#1566b8] focus:outline-none focus:ring-[#c5dff6]"
+                    className={CALC_SELECT}
                     value={grade ?? ''}
                     onChange={(e) => {
                       const g = e.target.value === '' ? null : (Number(e.target.value) as PayGrade);
@@ -1173,13 +1397,13 @@ export default function SalaryOn2026Page() {
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="basic" className="text-sm font-bold">
+                  <Label htmlFor="basic" className="text-sm font-semibold text-slate-800">
                     {t.basicJune}
                   </Label>
                   <select
                     id="basic"
                     disabled={!grade}
-                    className="flex h-11 w-full rounded-md border-2 border-[#7eb6ea] bg-[#f4f9fd]/60 px-3 text-base font-semibold tabular-nums ring-2 ring-[#d7e4ee] focus:border-[#1566b8] focus:outline-none focus:ring-[#c5dff6] disabled:cursor-not-allowed disabled:border-border disabled:bg-slate-100 disabled:ring-0"
+                    className={`${CALC_SELECT} tabular-nums`}
                     value={oldPay > 0 ? oldPay : ''}
                     onChange={(e) => {
                       setOldPay(Number(e.target.value) || 0);
@@ -1198,15 +1422,30 @@ export default function SalaryOn2026Page() {
                 </div>
               </div>
               {grade && stepNo > 0 ? (
-                <p className="inline-flex items-center gap-2 rounded-md bg-[#eaf4fc] px-2.5 py-1 text-sm font-semibold text-[#0a2f5b]">
+                <p className="inline-flex items-center gap-2 rounded-lg border border-[#c5dff6] bg-[#eaf4fc] px-3 py-1.5 text-sm font-semibold text-[#0a2f5b]">
+                  <CheckCircle2 className="h-4 w-4 text-[#1566b8]" />
                   {t.gradeFound(num(grade), num(stepNo))}
                   {isFixedPayGrade(grade) ? <span className="text-xs font-medium">{t.fixedPay}</span> : null}
                 </p>
               ) : (
-                <p className="text-xs text-muted">{t.basicHint}</p>
+                <p className="text-xs text-slate-500">{t.basicHint}</p>
               )}
+            </CalcSection>
+
+            <CalcSection n={2} title={t.calcStepPeriod} locale={locale}>
+              <ArrearMonthCountField
+                locale={locale}
+                months={arrearMonths}
+                onMonthsChange={setArrearMonths}
+                fromMonth={arrearFromMonth}
+                duration={billDuration}
+                onDurationChange={setBillDuration}
+              />
+            </CalcSection>
+
+            <CalcSection locale={locale}>
               {askJoining ? (
-                <div className="pt-2">
+                <div>
                   <SalaryJoiningDateField
                     locale={locale}
                     id="joining-date"
@@ -1218,26 +1457,26 @@ export default function SalaryOn2026Page() {
                   />
                 </div>
               ) : null}
-              <div className="pt-2">
-                <SalaryExceptionalIssuesField
-                  locale={locale}
-                  value={exceptional}
-                  continuingBasic={continuingBasicForEx}
-                  currentGrade={grade}
-                  oldPay={oldPay}
-                  joiningDate={joiningDate}
-                  onChange={(next) => {
-                    setExceptional(next);
-                    resetResults();
-                  }}
-                />
-              </div>
-            </div>
+              <SalaryExceptionalIssuesField
+                locale={locale}
+                value={exceptional}
+                continuingBasic={continuingBasicForEx}
+                currentGrade={grade}
+                oldPay={oldPay}
+                joiningDate={joiningDate}
+                onChange={(next) => {
+                  setExceptional(next);
+                  resetResults();
+                }}
+              />
+            </CalcSection>
 
-            <div className="space-y-4 rounded-xl border border-[#d7e4ee] bg-[#f4f9fd]/40 p-4">
+            <CalcSection n={3} title={t.calcStepHousing} locale={locale}>
               <fieldset className="space-y-2">
-                <legend className="text-sm font-bold text-slate-800">{t.housing}</legend>
-                <label className="flex cursor-pointer items-start gap-2 text-sm">
+                <legend className="sr-only">{t.housing}</legend>
+                <p className="text-sm font-semibold text-slate-800">{t.housing}</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm shadow-sm has-[:checked]:border-[#1566b8] has-[:checked]:bg-[#f4f9fd]">
                   <input
                     type="radio"
                     name="housing"
@@ -1250,7 +1489,7 @@ export default function SalaryOn2026Page() {
                   />
                   <span>{t.hraEligible}</span>
                 </label>
-                <label className="flex cursor-pointer items-start gap-2 text-sm">
+                <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm shadow-sm has-[:checked]:border-[#1566b8] has-[:checked]:bg-[#f4f9fd]">
                   <input
                     type="radio"
                     name="housing"
@@ -1263,11 +1502,12 @@ export default function SalaryOn2026Page() {
                   />
                   <span>{t.govtAccommodation}</span>
                 </label>
+                </div>
               </fieldset>
 
               {housingStatus === 'hra_eligible' ? (
                 <div className="space-y-1.5">
-                  <Label htmlFor="hraArea" className="text-sm font-bold">
+                  <Label htmlFor="hraArea" className="text-sm font-semibold text-slate-800">
                     {t.hraArea}
                   </Label>
                   <select
@@ -1275,8 +1515,8 @@ export default function SalaryOn2026Page() {
                     aria-invalid={hraMissing && !hraArea}
                     className={
                       hraMissing && !hraArea
-                        ? 'flex h-10 w-full rounded-md border-2 border-[#b71c1c] bg-red-50 px-3 text-sm font-semibold text-[#b71c1c] ring-2 ring-red-200 focus:border-[#b71c1c] focus:outline-none focus:ring-2 focus:ring-red-300'
-                        : 'flex h-10 w-full rounded-md border border-[#c5dff6] bg-white px-3 text-sm font-medium focus:border-[#1566b8] focus:outline-none focus:ring-2 focus:ring-[#d7e4ee]'
+                        ? 'flex h-11 w-full rounded-lg border-2 border-[#b71c1c] bg-red-50 px-3 text-sm font-semibold text-[#b71c1c] ring-2 ring-red-200 focus:border-[#b71c1c] focus:outline-none focus:ring-2 focus:ring-red-300'
+                        : `${CALC_SELECT} text-sm`
                     }
                     value={hraArea}
                     onChange={(e) => {
@@ -1322,7 +1562,7 @@ export default function SalaryOn2026Page() {
                   </select>
                 </div>
               ) : null}
-            </div>
+            </CalcSection>
 
             <div className="rounded-xl border border-border" hidden={!SHOW_ALLOWANCES}>
               <button
@@ -1444,37 +1684,39 @@ export default function SalaryOn2026Page() {
               ) : null}
             </div>
 
-            {error ? <Alert variant="error">{error}</Alert> : null}
-
-            <div className="mx-auto grid w-full gap-2 sm:w-80">
-              <Button type="button" onClick={handleArrears} className="gap-2 bg-indigo-700 hover:bg-indigo-800">
-                <ReceiptText className="h-4 w-4" />
+            <div className="space-y-3 bg-slate-50 px-5 py-5 sm:px-6">
+              {error ? <Alert variant="error">{error}</Alert> : null}
+              <Button
+                type="button"
+                onClick={handleArrears}
+                className="h-12 w-full gap-2 rounded-xl bg-[#0a2f5b] text-base font-semibold shadow-sm hover:bg-[#0f427d]"
+              >
+                <ReceiptText className="h-5 w-5" />
                 {t.calcArrears}
               </Button>
-              <Button type="button" onClick={handleCalculate} className="gap-2">
-                <Calculator className="h-4 w-4" />
-                {t.calculate}
-              </Button>
-              <Button type="button" onClick={openStaff} className="gap-2 bg-amber-600 hover:bg-amber-700">
-                <Users className="h-4 w-4" />
-                {t.staffBtn}
-              </Button>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleCalculate}
+                  className="h-11 gap-2 rounded-xl border-slate-300 bg-white font-semibold text-[#0a2f5b] hover:border-[#1566b8] hover:bg-[#f4f9fd]"
+                >
+                  <Calculator className="h-4 w-4 text-[#1566b8]" />
+                  {t.calculate}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={openStaff}
+                  className="h-11 gap-2 rounded-xl border-slate-300 bg-white font-semibold text-[#0a2f5b] hover:border-[#1566b8] hover:bg-[#f4f9fd]"
+                >
+                  <Users className="h-4 w-4 text-[#1566b8]" />
+                  {t.staffBtn}
+                </Button>
+              </div>
             </div>
           </CardContent>
         </Card>
-
-        {calcBlocked && !showArrears && !showStaff ? (
-          <div className="space-y-4">
-            <SalaryBillAccessPanel
-              locale={locale}
-              access={billAccess}
-              loadError={billAccessError}
-              onRetry={() => void loadBillAccess()}
-              onAccessChange={setBillAccess}
-            />
-            <SalaryBillContacts locale={locale} contacts={billAccess?.contacts ?? []} office={billAccess?.contact_office} />
-          </div>
-        ) : null}
 
         {results && gross && grade ? (
           <div ref={resultsRef} className="scroll-mt-4 space-y-6">
@@ -1524,15 +1766,28 @@ export default function SalaryOn2026Page() {
               housingStatus={housingStatus}
               hraArea={calcHraArea}
               months={arrearMonths}
-              onMonthsChange={setArrearMonths}
               duration={billDuration}
-              onDurationChange={setBillDuration}
               extras={arrearExtras}
               deductStamp={deductStamp}
               onDeductStampChange={setDeductStamp}
               onTrForm={openApprovedTrForm}
               accessReady={Boolean(billAccess)}
-              downloading={downloading}
+              downloading={downloading || paying}
+              payment={{
+                price: coveredByAccess(trKind) ? null : (billAccess?.pdf_price ?? null),
+                paid: Boolean(paidFor(trKind)),
+                sandbox: payConfig?.sandbox ?? false,
+              }}
+              notice={
+                payNotice ? (
+                  <Alert
+                    variant={payNotice.tone === 'error' ? 'error' : payNotice.tone === 'success' ? 'success' : 'info'}
+                    className="print:hidden"
+                  >
+                    {payNotice.text}
+                  </Alert>
+                ) : null
+              }
               accessPanel={
                 <>
                   <SalaryBillAccessPanel
@@ -1564,6 +1819,9 @@ export default function SalaryOn2026Page() {
               onDurationChange={setBillDuration}
               access={billAccess}
               onAccessChange={setBillAccess}
+              payReturn={staffPayReturn}
+              onPayReturnHandled={() => setStaffPayReturn(null)}
+              sandbox={payConfig?.sandbox ?? false}
               officeLabel={billOfficeName || (salaryOffice?.label ?? '')}
               officeLocked={Boolean(lockedOfficeName)}
               operationCode={printInfo.operationCode || salaryOffice?.operation_code || ''}
@@ -1652,30 +1910,46 @@ export default function SalaryOn2026Page() {
         />
       ) : null}
 
+      {paySummary && arrearResult && grade ? (
+        <SalaryPaySummaryDialog
+          t={t}
+          document={paySummary.kind === 'arrears_pdf' ? t.billTitle : `T.R. Form ${num(trFormNo)}`}
+          rows={[
+            { label: t.paySumEmployee, value: paySummary.info.employee || '—' },
+            { label: t.paySumPost, value: paySummary.info.designation || '—' },
+            { label: t.paySumOffice, value: paySummary.info.office || '—' },
+            { label: t.paySumGrade, value: `${t.grade} ${num(grade)} · ${tk(oldPay)}` },
+            {
+              label: t.paySumMonths,
+              value: (
+                <span className="flex flex-wrap justify-end gap-1">
+                  {billMonths.map((m) => (
+                    <span key={m} className="rounded-full bg-indigo-600 px-2 py-0.5 text-xs font-semibold text-white">
+                      {monthText(locale, m)}
+                    </span>
+                  ))}
+                </span>
+              ),
+            },
+            {
+              label: t.paySumNet,
+              value: tk(arrearResult.total_net_arrear - (paySummary.kind !== 'arrears_pdf' && deductStamp ? STAMP_DUTY : 0)),
+            },
+          ]}
+          charge={`৳ ${num(billAccess?.pdf_price ?? 0)}`}
+          sandbox={payConfig?.sandbox ?? false}
+          busy={paying}
+          onCancel={() => setPaySummary(null)}
+          onProceed={() => void startPayment(paySummary.kind, paySummary.info)}
+        />
+      ) : null}
+
       {bulkDialog && billAccess ? (
         <SalaryBulkRequestDialog
           locale={locale}
           access={billAccess}
           onAccessChange={setBillAccess}
           onClose={() => setBulkDialog(false)}
-        />
-      ) : null}
-
-      {arrearsDialog ? (
-        <SalaryArrearsDialog
-          locale={locale}
-          initial={{
-            grade,
-            oldPay,
-            housingStatus,
-            hraArea,
-            substantiveGrade,
-            joiningDate: joiningDateInput,
-            exceptional,
-          }}
-          calcNote={calcNote()}
-          onCancel={() => setArrearsDialog(false)}
-          onConfirm={applyArrearsInputs}
         />
       ) : null}
     </div>

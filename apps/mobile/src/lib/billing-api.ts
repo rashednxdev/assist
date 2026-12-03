@@ -9,6 +9,10 @@ import type {
   MyAccessSummary,
   OrderStatus,
   PaymentOrderRecord,
+  PaymentTransactionRecord,
+  PaymentsConfig,
+  SalaryBillPaymentDto,
+  SslcommerzInitResult,
 } from '@ibas/shared-types';
 import { apiFetch } from '@/lib/api';
 
@@ -40,32 +44,6 @@ export async function fetchOrder(id: string): Promise<PaymentOrderRecord> {
   return (await apiFetch<{ data: PaymentOrderRecord }>(`/billing/orders/${id}`)).data;
 }
 
-/** Production bKash flow: learner Send Money outside the app, then submits TrxID for admin confirmation. */
-export async function claimOrder(
-  id: string,
-  body: { trx_id: string; amount: number; payer_account?: string },
-): Promise<PaymentOrderRecord> {
-  return (
-    await apiFetch<{ data: PaymentOrderRecord }>(`/billing/orders/${id}/claim`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    })
-  ).data;
-}
-
-/** @deprecated Demo gateway only — prefer claimOrder (TrxID + admin confirmation). */
-export async function payOrder(
-  id: string,
-  body: { msisdn: string; otp: string; pin: string; simulate_failure?: boolean },
-): Promise<PaymentOrderRecord> {
-  return (
-    await apiFetch<{ data: PaymentOrderRecord }>(`/billing/orders/${id}/pay`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    })
-  ).data;
-}
-
 export async function cancelOrder(id: string): Promise<void> {
   await apiFetch(`/billing/orders/${id}/cancel`, { method: 'POST' });
 }
@@ -83,33 +61,47 @@ export async function fetchCart(cartId: string): Promise<CartRecord> {
   return (await apiFetch<{ data: CartRecord }>(`/billing/carts/${cartId}`)).data;
 }
 
-export async function claimCart(
-  cartId: string,
-  body: { trx_id: string; amount: number; payer_account?: string },
-): Promise<CartRecord> {
-  return (
-    await apiFetch<{ data: CartRecord }>(`/billing/carts/${cartId}/claim`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    })
-  ).data;
-}
-
-/** @deprecated Demo gateway only — prefer claimCart (TrxID + admin confirmation). */
-export async function payCart(
-  cartId: string,
-  body: { msisdn: string; otp: string; pin: string; simulate_failure?: boolean },
-): Promise<CartRecord> {
-  return (
-    await apiFetch<{ data: CartRecord }>(`/billing/carts/${cartId}/pay`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    })
-  ).data;
-}
-
 export async function cancelCart(cartId: string): Promise<void> {
   await apiFetch(`/billing/carts/${cartId}/cancel`, { method: 'POST' });
+}
+
+export async function fetchPaymentsConfig(): Promise<PaymentsConfig> {
+  return (await apiFetch<{ data: PaymentsConfig }>('/payments/config')).data;
+}
+
+/** Opens an SSLCommerz session; the API returns the payer to the app's `payment-result` link. */
+export async function startSslcommerz(
+  body:
+    | { purpose: 'package_order'; order_id: string }
+    | { purpose: 'package_cart'; cart_id: string }
+    | { purpose: 'salary_bill'; bill: SalaryBillPaymentDto },
+): Promise<SslcommerzInitResult> {
+  return (
+    await apiFetch<{ data: SslcommerzInitResult }>('/payments/sslcommerz/init', {
+      method: 'POST',
+      body: JSON.stringify({ ...body, client: 'mobile' }),
+    })
+  ).data;
+}
+
+export async function fetchPaymentTransaction(tranId: string): Promise<PaymentTransactionRecord> {
+  return (
+    await apiFetch<{ data: PaymentTransactionRecord }>(`/payments/transactions/${encodeURIComponent(tranId)}`)
+  ).data;
+}
+
+/** Polls until the gateway payment settles; the server re-checks SSLCommerz while it is pending. */
+export async function waitForPayment(tranId: string, attempts = 6): Promise<PaymentTransactionRecord | null> {
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const tran = await fetchPaymentTransaction(tranId);
+      if (tran.status !== 'PENDING') return tran;
+    } catch {
+      // Keep polling; the gateway can take a few seconds to settle.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+  }
+  return null;
 }
 
 export async function fetchExamPrepParts(): Promise<ExamPrepPartsResponse> {

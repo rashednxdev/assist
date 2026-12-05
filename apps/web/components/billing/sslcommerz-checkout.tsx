@@ -116,6 +116,22 @@ export function SslcommerzMethodCard({ sandbox }: { sandbox: boolean }) {
             </span>
           ))}
         </div>
+        <div className="rounded-xl border border-[#eef4f9] bg-[#fafcfe] p-3">
+          <a
+            target="_blank"
+            rel="noopener noreferrer"
+            href="https://www.sslcommerz.com/"
+            title="SSLCommerz"
+            className="block"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="https://securepay.sslcommerz.com/public/image/SSLCommerz-Pay-With-logo-All-Size-05.png"
+              alt="SSLCommerz Payment Channels"
+              className="h-auto w-full rounded-lg"
+            />
+          </a>
+        </div>
         {sandbox ? (
           <Alert variant="warning">টেস্ট মোড (SSLCommerz স্যান্ডবক্স): কোনো আসল টাকা কাটা হবে না।</Alert>
         ) : null}

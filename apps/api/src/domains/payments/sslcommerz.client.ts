@@ -119,6 +119,6 @@ export async function validatePayment(valId: string): Promise<GatewayPayload> {
 
 /** Transaction query by our tran_id; used to reconcile when the browser never came back. */
 export async function queryByTranId(tranId: string): Promise<GatewayPayload> {
-  const q = new URLSearchParams({ tran_id: tranId, ...credentials(), format: 'json' });
+  const q = new URLSearchParams({ tran_id: tranId, ...credentials(), v: '3', format: 'json' });
   return gatewayFetch(`${baseUrl()}/validator/api/merchantTransIDvalidationAPI.php?${q}`, { method: 'GET' }, 'transaction query');
 }

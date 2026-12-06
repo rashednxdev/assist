@@ -54,7 +54,9 @@ import {
   updateBillAccessNoteHandler,
   getBillAccessStatsHandler,
   updateSalaryBulkSizeHandler,
+  getSalaryPayConfirmHandler,
   getSalaryPayPricesHandler,
+  updateSalaryPayConfirmHandler,
   updateSalaryPayPricesHandler,
   updateSalaryContactsHandler,
   updateSalaryFreeTrFormHandler,
@@ -155,6 +157,8 @@ salaryRouter.get('/admin/bulk-size', authenticate, requireAdmin, asyncHandler(ge
 salaryRouter.put('/admin/bulk-size', authenticate, requireAdmin, asyncHandler(updateSalaryBulkSizeHandler));
 salaryRouter.get('/admin/pay-prices', authenticate, requireAdmin, asyncHandler(getSalaryPayPricesHandler));
 salaryRouter.put('/admin/pay-prices', authenticate, requireAdmin, asyncHandler(updateSalaryPayPricesHandler));
+salaryRouter.get('/admin/pay-confirm', authenticate, requireAdmin, asyncHandler(getSalaryPayConfirmHandler));
+salaryRouter.put('/admin/pay-confirm', authenticate, requireAdmin, asyncHandler(updateSalaryPayConfirmHandler));
 salaryRouter.put('/admin/office-settings', authenticate, requireAdmin, asyncHandler(updateSalaryOfficeSettingsHandler));
 salaryRouter.get('/admin/free-tr-form', authenticate, requireAdmin, asyncHandler(getSalaryFreeTrFormHandler));
 salaryRouter.put('/admin/free-tr-form', authenticate, requireAdmin, asyncHandler(updateSalaryFreeTrFormHandler));

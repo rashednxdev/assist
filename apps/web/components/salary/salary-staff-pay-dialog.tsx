@@ -2,14 +2,14 @@
 
 import { useState } from 'react';
 import { Loader2, Lock, Minus, Plus, ShieldCheck, Users, X } from 'lucide-react';
-import { salaryStaffPackPrice, type SalaryStaffPriceRange } from '@ibas/shared-types';
+import { salaryStaffPackPrice, salaryStaffUnitRate, type SalaryStaffPriceRange } from '@ibas/shared-types';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { localNum, localTaka, salaryCopy, type SalaryLocale } from '@/lib/salary-i18n';
 
 /**
- * Staff Arrear Bill: the user picks how many employees to add, sees the price from the admin's
- * ranges, and continues to SSLCommerz. Paid places are credited after the payment is validated.
+ * Staff Arrear Bill: buy employee places online. Defaults to **one by one** (no bulk/range
+ * approval needed). Volume ranges only change the per-employee rate when buying more at once.
  */
 export function SalaryStaffPayDialog({
   locale,
@@ -19,6 +19,7 @@ export function SalaryStaffPayDialog({
   message,
   busy,
   error,
+  confirmText,
   onCancel,
   onProceed,
 }: {
@@ -30,18 +31,26 @@ export function SalaryStaffPayDialog({
   message?: string;
   busy: boolean;
   error: string;
+  /** When set, the user must tick this before Proceed. Empty / omitted skips the tick-box. */
+  confirmText?: string;
   onCancel: () => void;
   onProceed: (employees: number) => void;
 }) {
   const t = salaryCopy(locale);
   const num = (v: string | number) => localNum(locale, v);
   const sorted = [...ranges].sort((a, b) => a.from - b.from);
-  const max = sorted.reduce((m, r) => Math.max(m, r.to), 1);
-  const [count, setCount] = useState(() => String(Math.min(sorted[0]?.to ?? 1, 5)));
+  const max = Math.max(1, sorted.reduce((m, r) => Math.max(m, r.to), 1));
+  const unitForOne = salaryStaffUnitRate(sorted, 1);
+  // Always start at 1 so users without bulk/range approval can buy one by one.
+  const [count, setCount] = useState('1');
+  const needConfirm = Boolean(confirmText?.trim());
+  const [accepted, setAccepted] = useState(false);
   const employees = Number(count);
-  const valid = Number.isInteger(employees) && employees >= 1;
+  const valid = Number.isInteger(employees) && employees >= 1 && employees <= max;
   const price = valid ? salaryStaffPackPrice(sorted, employees) : null;
+  const unitRate = valid ? salaryStaffUnitRate(sorted, employees) : null;
   const activeRange = valid ? sorted.find((r) => employees >= r.from && employees <= r.to) : undefined;
+  const blocked = needConfirm && !accepted;
 
   function step(delta: number) {
     const next = Math.min(max, Math.max(1, (valid ? employees : 0) + delta));
@@ -74,6 +83,20 @@ export function SalaryStaffPayDialog({
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-5">
           {message ? <Alert variant="warning">{message}</Alert> : null}
           {slotsLeft > 0 ? <p className="text-sm font-medium text-emerald-800">{t.staffSlotsLeft(num(slotsLeft))}</p> : null}
+
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-3">
+            <p className="text-sm font-semibold text-emerald-950">{t.staffBuyOneTitle}</p>
+            <p className="mt-1 text-xs text-emerald-900">{t.staffBuyOneHint}</p>
+            <Button
+              type="button"
+              className="mt-3 w-full gap-2 bg-emerald-700 hover:bg-emerald-800 sm:w-auto"
+              disabled={busy || unitForOne == null}
+              onClick={() => setCount('1')}
+            >
+              {t.staffBuyOneBtn}
+              {unitForOne != null ? ` · ${localTaka(locale, unitForOne)}` : ''}
+            </Button>
+          </div>
 
           <div className="space-y-1.5">
             <label htmlFor="staff-buy-count" className="block text-sm font-semibold text-slate-800">
@@ -126,6 +149,12 @@ export function SalaryStaffPayDialog({
               <span className="text-slate-600">{t.staffBuyCount}</span>
               <span className="font-semibold text-slate-900">{valid ? num(employees) : '—'}</span>
             </div>
+            {unitRate != null ? (
+              <div className="flex items-center justify-between gap-3 border-t border-slate-200 px-4 py-2.5 text-sm">
+                <span className="text-slate-600">{t.staffBuyUnitRate}</span>
+                <span className="font-mono font-semibold text-slate-900">{t.staffBuyRate(num(unitRate))}</span>
+              </div>
+            ) : null}
             <div className="flex items-center justify-between gap-3 rounded-b-xl border-t-2 border-[#0a2f5b] bg-[#eaf4fc] px-4 py-3">
               <span className="font-bold text-[#0a2f5b]">{t.paySumTotal}</span>
               <span className="font-mono text-xl font-extrabold text-[#0a2f5b]">{price != null ? localTaka(locale, price) : '—'}</span>
@@ -133,6 +162,19 @@ export function SalaryStaffPayDialog({
           </div>
           {valid && price == null ? <p className="text-sm font-medium text-rose-700">{t.staffBuyNoRange}</p> : null}
           {error ? <Alert variant="error">{error}</Alert> : null}
+
+          {needConfirm ? (
+            <label className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-3 text-sm text-slate-800">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[#0a2f5b]"
+                checked={accepted}
+                disabled={busy}
+                onChange={(e) => setAccepted(e.target.checked)}
+              />
+              <span className="font-medium leading-relaxed">{confirmText}</span>
+            </label>
+          ) : null}
 
           <p className="flex items-start gap-2 text-xs text-slate-600">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
@@ -148,7 +190,7 @@ export function SalaryStaffPayDialog({
           <Button
             type="button"
             onClick={() => onProceed(employees)}
-            disabled={busy || !valid || price == null}
+            disabled={busy || blocked || !valid || price == null}
             className="gap-2 bg-emerald-700 px-6 hover:bg-emerald-800"
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}

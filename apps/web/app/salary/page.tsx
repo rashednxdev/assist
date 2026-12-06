@@ -74,7 +74,7 @@ import {
 } from '@/components/salary/salary-exceptional-issues';
 import { TrForm15 } from '@/components/salary/tr-form-15';
 import { ApiError, apiFetch } from '@/lib/api-client';
-import { SalaryBillAccessPanel, SalaryBillContacts, SalaryBulkRequestDialog } from '@/components/salary/salary-bill-access';
+import { SalaryBillAccessPanel } from '@/components/salary/salary-bill-access';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -688,7 +688,6 @@ export default function SalaryOn2026Page() {
   const [billAccess, setBillAccess] = useState<SalaryBillAccessRecord | null>(null);
   const [billAccessError, setBillAccessError] = useState(false);
   const [billError, setBillError] = useState('');
-  const [bulkDialog, setBulkDialog] = useState(false);
   const [deductStamp, setDeductStamp] = useState(true);
   const [downloading, setDownloading] = useState(false);
   const [paying, setPaying] = useState(false);
@@ -1726,7 +1725,7 @@ export default function SalaryOn2026Page() {
               oldPay={oldPay}
               results={results}
               allowancesTotal={allowancesTotal}
-              onPdf={() => (billAccess?.can_bill ? setPrintDialog('salary') : setBulkDialog(true))}
+              onPdf={() => setPrintDialog('salary')}
             />
 
             <div className="salary-print-scale space-y-1 rounded-lg border border-dashed border-border bg-white p-3 text-xs text-muted">
@@ -1804,7 +1803,6 @@ export default function SalaryOn2026Page() {
                   ) : null}
                 </>
               }
-              contactsPanel={<SalaryBillContacts locale={locale} contacts={billAccess?.contacts ?? []} office={billAccess?.contact_office} />}
             />
           </div>
         ) : null}
@@ -1834,7 +1832,6 @@ export default function SalaryOn2026Page() {
                   onAccessChange={setBillAccess}
                 />
               }
-              contactsPanel={<SalaryBillContacts locale={locale} contacts={billAccess?.contacts ?? []} office={billAccess?.contact_office} />}
             />
           </div>
         ) : null}
@@ -1939,19 +1936,18 @@ export default function SalaryOn2026Page() {
           charge={`৳ ${num(billAccess?.pdf_price ?? 0)}`}
           sandbox={payConfig?.sandbox ?? false}
           busy={paying}
+          confirmText={
+            billAccess?.pay_confirm.enabled
+              ? locale === 'bn'
+                ? billAccess.pay_confirm.text_bn
+                : billAccess.pay_confirm.text_en
+              : undefined
+          }
           onCancel={() => setPaySummary(null)}
           onProceed={() => void startPayment(paySummary.kind, paySummary.info)}
         />
       ) : null}
 
-      {bulkDialog && billAccess ? (
-        <SalaryBulkRequestDialog
-          locale={locale}
-          access={billAccess}
-          onAccessChange={setBillAccess}
-          onClose={() => setBulkDialog(false)}
-        />
-      ) : null}
     </div>
   );
 }

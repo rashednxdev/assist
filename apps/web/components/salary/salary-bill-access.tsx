@@ -24,13 +24,6 @@ function statusLabel(t: SalaryCopy, access: SalaryBillAccessRecord): string {
   return t.accessStatusNone;
 }
 
-function contactHintOf(t: SalaryCopy, access: SalaryBillAccessRecord): string {
-  if (access.contacts_source === 'office' && access.contact_office) {
-    return access.contacts.length > 0 ? t.contactOfficeHint(access.contact_office) : t.contactOfficeNoNumbers;
-  }
-  return access.contacts.length > 0 ? t.contactAdminHint : t.contactAdminNoNumbers;
-}
-
 function SectionFrame({ title, badge, children }: { title: string; badge?: string; children: React.ReactNode }) {
   return (
     <section className="overflow-hidden rounded-2xl border border-red-100 bg-gradient-to-br from-rose-50 via-white to-white shadow-sm print:hidden">
@@ -103,9 +96,7 @@ function BulkRequestForm({
             value={countText}
             onChange={(e) => setCount(e.target.value)}
           />
-          <p className="rounded-md bg-amber-100 px-2 py-1 text-xs font-bold text-amber-900 ring-1 ring-amber-300">
-            {t.requestBulkInfo(num(access.bulk_size), validCount ? num(requested * access.bulk_size) : '—')}
-          </p>
+          <p className="text-xs text-slate-600">{t.requestBulkInfo(num(access.bulk_size), validCount ? num(requested * access.bulk_size) : '—')}</p>
         </div>
         <div className="space-y-1">
           <Label htmlFor="salary-request-note" className="text-xs">
@@ -184,9 +175,7 @@ export function SalaryBulkRequestDialog({
             <>
               <Alert variant="success">
                 <span className="block font-semibold">{t.requestSent}</span>
-                <span className="block text-xs">{contactHintOf(t, access)}</span>
               </Alert>
-              <SalaryBillContacts locale={locale} contacts={access.contacts} office={access.contact_office} />
               <div className="flex justify-end">
                 <Button type="button" onClick={onClose} className="min-w-24 bg-red-600 shadow-sm hover:bg-red-700" autoFocus>
                   {t.ok}
@@ -196,9 +185,7 @@ export function SalaryBulkRequestDialog({
           ) : (
             <>
               {reason ? <p className="font-semibold text-red-700">{reason}</p> : null}
-              <p>{pending ? t.requestDialogPending : t.requestDialogHint}</p>
-              <p className="text-xs font-medium text-slate-600">{contactHintOf(t, access)}</p>
-              <SalaryBillContacts locale={locale} contacts={access.contacts} office={access.contact_office} />
+              {pending ? <p className="text-xs text-slate-600">{t.requestDialogPending}</p> : null}
               <BulkRequestForm
                 locale={locale}
                 access={access}
@@ -216,23 +203,22 @@ export function SalaryBulkRequestDialog({
   );
 }
 
+/** Compact bill-print allowance: counts + optional bulk request. No contact list. */
 export function SalaryBillAccessPanel({
   locale,
   access,
   loadError,
   onRetry,
-  onAccessChange,
 }: {
   locale: SalaryLocale;
   access: SalaryBillAccessRecord | null;
   loadError: boolean;
   onRetry: () => void;
-  onAccessChange: (access: SalaryBillAccessRecord) => void;
+  /** Kept for callers; bulk request UI is hidden. */
+  onAccessChange?: (access: SalaryBillAccessRecord) => void;
 }) {
   const t = salaryCopy(locale);
   const num = (v: string | number) => localNum(locale, v);
-  const [formOpen, setFormOpen] = useState(false);
-  const [sent, setSent] = useState(false);
 
   if (loadError || !access) {
     return (
@@ -258,107 +244,34 @@ export function SalaryBillAccessPanel({
   }
 
   const pending = access.request.pending;
-  const openLabel = pending ? t.requestUpdateBtn : t.newBulkBtn;
-  const contactHint = contactHintOf(t, access);
 
   return (
     <SectionFrame title={t.accessTitle} badge={statusLabel(t, access)}>
-      <div className="overflow-x-auto rounded-xl border border-red-100 bg-white">
-        <table className="w-full min-w-[30rem] text-sm">
-          <thead className="bg-rose-50 text-left text-xs font-semibold text-red-700">
-            <tr>
-              <th className="px-3 py-2">{t.accessColSubmitted}</th>
-              <th className="px-3 py-2 text-right">{t.accessColApproved}</th>
-              <th className="px-3 py-2 text-right">{t.accessColUsed}</th>
-              <th className="px-3 py-2 text-right">{t.accessColRemaining}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr className="border-t border-red-100 align-top">
-              <td className="px-3 py-2">
-                {pending ? (
-                  <>
-                    <span className="block font-semibold text-slate-800">
-                      {t.accessSubmittedBills(
-                        num(access.request.requested_bills ?? 0),
-                        access.request.requested_bulks ? num(access.request.requested_bulks) : null,
-                      )}
-                    </span>
-                    <span className="mt-0.5 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
-                      {t.accessWaiting}
-                    </span>
-                  </>
-                ) : (
-                  <span className="text-xs text-slate-500">{t.accessNoRequest}</span>
-                )}
-              </td>
-              <td className="px-3 py-2 text-right font-semibold tabular-nums text-slate-800">
-                {t.accessBillsUnit(num(access.bill_limit))}
-              </td>
-              <td className="px-3 py-2 text-right font-semibold tabular-nums text-slate-800">
-                {t.accessBillsUnit(num(access.bills_used))}
-              </td>
-              <td
-                className={`px-3 py-2 text-right font-bold tabular-nums ${access.remaining > 0 ? 'text-[#0a2f5b]' : 'text-red-700'}`}
-              >
-                {t.accessBillsUnit(num(access.remaining))}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div className="space-y-1">
-        {access.status === 'none' && !pending ? <p className="font-semibold text-red-700">{t.accessNone}</p> : null}
-        {access.status !== 'none' && access.bill_limit > 0 && access.remaining === 0 && !pending ? (
-          <p className="font-semibold text-red-700">{t.accessUsedUp(num(access.bill_limit))}</p>
-        ) : null}
-        {access.status === 'rejected' && !pending ? <p className="font-semibold text-red-700">{t.accessRejected}</p> : null}
-        <p className="text-xs text-slate-500">{t.accessUseNote(num(access.bulk_size))}</p>
-        {access.calc.free_used >= access.calc.free_limit ? (
-          <p className="text-xs font-semibold text-amber-800">
-            {t.calcCounted(num(access.calc.unprinted), num(access.calc.per_bill))}
-          </p>
-        ) : null}
-      </div>
-
-      {sent ? (
-        <Alert variant="success">
-          <span className="block font-semibold">{t.requestSent}</span>
-          <span className="block text-xs">{contactHint}</span>
-        </Alert>
-      ) : pending ? (
-        <div className="flex items-start gap-2 rounded-lg border border-red-100 bg-white px-3 py-2 text-xs font-medium text-red-800">
-          <Phone className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <span>{contactHint}</span>
+      <div className="grid grid-cols-3 gap-2 text-center">
+        <div className="rounded-lg border border-red-100 bg-white px-2 py-2">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-red-700">{t.accessColApproved}</p>
+          <p className="mt-0.5 text-lg font-bold tabular-nums text-slate-900">{num(access.bill_limit)}</p>
         </div>
-      ) : null}
+        <div className="rounded-lg border border-red-100 bg-white px-2 py-2">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-red-700">{t.accessColUsed}</p>
+          <p className="mt-0.5 text-lg font-bold tabular-nums text-slate-900">{num(access.bills_used)}</p>
+        </div>
+        <div className="rounded-lg border border-red-100 bg-white px-2 py-2">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-red-700">{t.accessColRemaining}</p>
+          <p className={`mt-0.5 text-lg font-bold tabular-nums ${access.remaining > 0 ? 'text-[#0a2f5b]' : 'text-red-700'}`}>
+            {num(access.remaining)}
+          </p>
+        </div>
+      </div>
 
-      {formOpen ? (
-        <BulkRequestForm
-          locale={locale}
-          access={access}
-          onSent={(next) => {
-            onAccessChange(next);
-            setSent(true);
-            setFormOpen(false);
-          }}
-          onCancel={() => setFormOpen(false)}
-        />
-      ) : (
-        <Button
-          type="button"
-          size="sm"
-          onClick={() => {
-            setFormOpen(true);
-            setSent(false);
-          }}
-          className="gap-1.5 bg-red-600 text-white shadow-sm hover:bg-red-700"
-        >
-          <Plus className="h-4 w-4" />
-          {openLabel}
-        </Button>
-      )}
+      {pending ? (
+        <p className="text-xs font-medium text-amber-800">{t.accessWaiting}</p>
+      ) : access.remaining <= 0 ? (
+        <p className="text-xs font-medium text-slate-600">
+          {access.bill_limit > 0 ? t.accessUsedUp(num(access.bill_limit)) : t.accessNone}
+          {access.free_tr_form !== 'available' ? ` ${t.accessPayHint(num(access.pdf_price))}` : ''}
+        </p>
+      ) : null}
     </SectionFrame>
   );
 }

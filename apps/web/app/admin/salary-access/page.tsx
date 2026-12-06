@@ -431,7 +431,7 @@ function AccessDialog({
             <div className="flex flex-wrap items-end gap-2">
               <div className="w-56 space-y-1">
                 <Label htmlFor={`limit-${row.user.id}`} className="text-xs">
-                  Total bills allowed
+                  Total bills allowed (range)
                 </Label>
                 <div className="flex gap-1.5">
                   <Input
@@ -456,7 +456,7 @@ function AccessDialog({
               </div>
               <div className="w-40 space-y-1">
                 <Label htmlFor={`charge-${row.user.id}`} className="text-xs">
-                  Price to charge (৳)
+                  Value to charge (৳)
                 </Label>
                 <Input
                   id={`charge-${row.user.id}`}

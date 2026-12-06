@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { CreditCard, Loader2, Lock, ShieldCheck, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { SalaryCopy } from '@/lib/salary-i18n';
@@ -18,6 +19,7 @@ export function SalaryPaySummaryDialog({
   charge,
   sandbox,
   busy,
+  confirmText,
   onCancel,
   onProceed,
 }: {
@@ -30,9 +32,15 @@ export function SalaryPaySummaryDialog({
   charge: string;
   sandbox: boolean;
   busy: boolean;
+  /** When set, the user must tick this before Proceed. Empty / omitted skips the tick-box. */
+  confirmText?: string;
   onCancel: () => void;
   onProceed: () => void;
 }) {
+  const needConfirm = Boolean(confirmText?.trim());
+  const [accepted, setAccepted] = useState(false);
+  const blocked = needConfirm && !accepted;
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4 print:hidden"
@@ -85,6 +93,19 @@ export function SalaryPaySummaryDialog({
             </div>
           </div>
 
+          {needConfirm ? (
+            <label className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-3 text-sm text-slate-800">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[#0a2f5b]"
+                checked={accepted}
+                disabled={busy}
+                onChange={(e) => setAccepted(e.target.checked)}
+              />
+              <span className="font-medium leading-relaxed">{confirmText}</span>
+            </label>
+          ) : null}
+
           <p className="flex items-start gap-2 text-xs text-slate-600">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
             <span>{t.paySecureNote}</span>
@@ -96,7 +117,12 @@ export function SalaryPaySummaryDialog({
           <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
             {t.payCancel}
           </Button>
-          <Button type="button" onClick={onProceed} disabled={busy} className="gap-2 bg-emerald-700 px-6 hover:bg-emerald-800">
+          <Button
+            type="button"
+            onClick={onProceed}
+            disabled={busy || blocked}
+            className="gap-2 bg-emerald-700 px-6 hover:bg-emerald-800"
+          >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}
             {busy ? t.payRedirecting : `${t.payProceed} · ${charge}`}
           </Button>

@@ -207,7 +207,9 @@ async function preparePayment(user: AuthUser, dto: ReturnType<typeof sslcommerzI
     await assertSalaryOfficeChosen(user.id);
     const { staff_price_ranges } = await getSalaryPayPrices();
     const amount = salaryStaffPackPrice(staff_price_ranges, dto.employees);
-    if (amount == null) throw badRequest(`No price is set for ${dto.employees} employees. Choose another number.`);
+    if (amount == null) {
+      throw badRequest('Staff price ranges are not configured. Ask the admin to set range & value pricing.');
+    }
     return {
       service_type: 'STAFF_ARREAR_BILL',
       reference_id: 'staff',

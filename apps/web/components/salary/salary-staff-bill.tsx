@@ -34,7 +34,6 @@ import { Label } from '@/components/ui/label';
 import { ArrearMonthCountField } from '@/components/salary/salary-arrears-bill';
 import { SalaryStaffPayDialog } from '@/components/salary/salary-staff-pay-dialog';
 import { missingSelectClass } from '@/components/salary/salary-arrears-dialog';
-import { SalaryBulkRequestDialog } from '@/components/salary/salary-bill-access';
 import { TrForm15Staff, type TrStaffEntry, type TrStaffOfficeGroup } from '@/components/salary/tr-form-15';
 import { STAMP_DUTY, type TrSignatory } from '@/components/salary/tr-form-parts';
 import { SalaryJoiningDateField } from '@/components/salary/salary-joining-date';
@@ -765,7 +764,8 @@ export function SalaryStaffBill({
   onPayReturnHandled?: () => void;
   sandbox?: boolean;
   accessPanel: React.ReactNode;
-  contactsPanel: React.ReactNode;
+  /** Optional; omitted on the salary page so contact numbers stay out of Bill print Access. */
+  contactsPanel?: React.ReactNode;
 }) {
   const t = salaryCopy(locale);
   const num = (v: string | number) => localNum(locale, v);
@@ -782,8 +782,6 @@ export function SalaryStaffBill({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [consolPick, setConsolPick] = useState(false);
   const [consolIds, setConsolIds] = useState<Array<string | null> | null>(null);
-  const [bulkDialog, setBulkDialog] = useState(false);
-  const [bulkMessage, setBulkMessage] = useState('');
   const [buyOpen, setBuyOpen] = useState(false);
   const [buyMessage, setBuyMessage] = useState('');
   const [buyError, setBuyError] = useState('');
@@ -1079,8 +1077,7 @@ export function SalaryStaffBill({
           void apiFetch<{ data: SalaryBillAccessRecord }>('/salary/access')
             .then((res) => {
               onAccessChange(res.data);
-              setBulkMessage('');
-              setBulkDialog(true);
+              openBuy(err.message || t.staffBuyNeeded);
             })
             .catch(() => {});
         }
@@ -1425,7 +1422,7 @@ export function SalaryStaffBill({
         ) : null}
 
         {accessPanel}
-        {contactsPanel}
+        {contactsPanel ?? null}
       </CardContent>
 
       {dialog ? (
@@ -1515,18 +1512,15 @@ export function SalaryStaffBill({
           message={buyMessage || undefined}
           busy={buying}
           error={buyError}
+          confirmText={
+            access.pay_confirm.enabled
+              ? locale === 'bn'
+                ? access.pay_confirm.text_bn
+                : access.pay_confirm.text_en
+              : undefined
+          }
           onCancel={() => setBuyOpen(false)}
           onProceed={(employees) => void startBuy(employees)}
-        />
-      ) : null}
-
-      {bulkDialog && access ? (
-        <SalaryBulkRequestDialog
-          locale={locale}
-          access={access}
-          message={bulkMessage || (access.remaining <= 0 ? t.staffAddLimit(num(remaining)) : undefined)}
-          onAccessChange={onAccessChange}
-          onClose={() => setBulkDialog(false)}
         />
       ) : null}
 

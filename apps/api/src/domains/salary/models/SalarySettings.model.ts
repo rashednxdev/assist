@@ -11,6 +11,13 @@ export interface ISalarySettings extends Document {
   pdf_price: number | null;
   /** Null means SALARY_DEFAULT_STAFF_PRICE_RANGES. Taka per staff bill employee, by range. */
   staff_price_ranges: Array<{ from: number; to: number; rate: number }> | null;
+  /**
+   * Null means on. When false, PDF / staff-range payment dialogs skip the confirmation tick-box.
+   */
+  pay_confirm_enabled: boolean | null;
+  /** Null means SALARY_DEFAULT_PAY_CONFIRM_EN / _BN. */
+  pay_confirm_en: string | null;
+  pay_confirm_bn: string | null;
   /** Null means "Others" is allowed. */
   others_allowed: boolean | null;
   /** Periods the free single T.R. Form was on; users registered inside one get it. `to` null = still on. */
@@ -51,6 +58,9 @@ const schema = new Schema<ISalarySettings>(
       ],
       default: null,
     },
+    pay_confirm_enabled: { type: Boolean, default: null },
+    pay_confirm_en: { type: String, default: null, maxlength: 500 },
+    pay_confirm_bn: { type: String, default: null, maxlength: 500 },
     others_allowed: { type: Boolean, default: null },
     free_tr_periods: {
       type: [{ _id: false, from: { type: Date, required: true }, to: { type: Date, default: null } }],

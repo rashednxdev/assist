@@ -368,6 +368,13 @@ export const SALARY_DEFAULT_PDF_PRICE = 20;
 /** SSLCommerz does not accept payments below ৳10. */
 export const SALARY_MIN_PDF_PRICE = 10;
 
+/** Tick-box shown before SSLCommerz for PDF / staff-range payments (admin can edit or turn off). */
+export const SALARY_DEFAULT_PAY_CONFIRM_EN =
+  'I am using this system for personal convenience and am willing to pay the amount as a system processing fee.';
+export const SALARY_DEFAULT_PAY_CONFIRM_BN =
+  'আমি ব্যক্তিগত সুবিধার জন্য এই সিস্টেম ব্যবহার করছি এবং সিস্টেম প্রসেসিং ফি হিসেবে নির্ধারিত অর্থ পরিশোধ করতে রাজি।';
+export const SALARY_PAY_CONFIRM_MAX = 500;
+
 /** Office staff bill employees bought online: `from`–`to` employees cost `rate` Taka each. */
 export interface SalaryStaffPriceRange {
   from: number;
@@ -384,11 +391,27 @@ export const SALARY_DEFAULT_STAFF_PRICE_RANGES: readonly SalaryStaffPriceRange[]
 /** Adding a staff employee needs a paid employee place; the user buys places through SSLCommerz. */
 export const SALARY_STAFF_PAYMENT_CODE = 'SALARY_STAFF_PAYMENT_REQUIRED';
 
-/** Price for buying `employees` staff places, or null when no range covers that number. */
+/**
+ * Taka per employee for a pack of `employees`. Matching range wins; otherwise the nearest
+ * range's rate is used so a user can always buy **one by one** even when their count sits
+ * outside the admin's volume ranges (no bulk/range approval needed).
+ */
+export function salaryStaffUnitRate(ranges: readonly SalaryStaffPriceRange[], employees: number): number | null {
+  if (!Number.isInteger(employees) || employees < 1 || ranges.length === 0) return null;
+  const sorted = [...ranges].sort((a, b) => a.from - b.from);
+  const exact = sorted.find((r) => employees >= r.from && employees <= r.to);
+  if (exact) return exact.rate;
+  if (employees < sorted[0]!.from) return sorted[0]!.rate;
+  for (let i = sorted.length - 1; i >= 0; i -= 1) {
+    if (employees > sorted[i]!.to) return sorted[i]!.rate;
+  }
+  return sorted[0]!.rate;
+}
+
+/** Total Taka for buying `employees` staff places, or null when no ranges are configured. */
 export function salaryStaffPackPrice(ranges: readonly SalaryStaffPriceRange[], employees: number): number | null {
-  if (!Number.isInteger(employees) || employees < 1) return null;
-  const range = ranges.find((r) => employees >= r.from && employees <= r.to);
-  return range ? employees * range.rate : null;
+  const rate = salaryStaffUnitRate(ranges, employees);
+  return rate == null ? null : employees * rate;
 }
 
 const staffPriceRangeSchema = z.object({
@@ -428,6 +451,22 @@ export type UpdateSalaryPayPricesDto = z.infer<typeof updateSalaryPayPricesSchem
 export interface SalaryPayPricesRecord {
   pdf_price: number;
   staff_price_ranges: SalaryStaffPriceRange[];
+  updated_at: string | null;
+}
+
+/** Confirmation users must tick before paying a PDF charge or a staff price-range pack. */
+export const updateSalaryPayConfirmSchema = z.object({
+  enabled: z.boolean(),
+  confirm_en: z.string().trim().max(SALARY_PAY_CONFIRM_MAX).default(''),
+  confirm_bn: z.string().trim().max(SALARY_PAY_CONFIRM_MAX).default(''),
+});
+export type UpdateSalaryPayConfirmDto = z.infer<typeof updateSalaryPayConfirmSchema>;
+
+export interface SalaryPayConfirmRecord {
+  /** When false, payment dialogs skip the confirmation tick-box. */
+  enabled: boolean;
+  confirm_en: string;
+  confirm_bn: string;
   updated_at: string | null;
 }
 
@@ -685,6 +724,11 @@ export interface SalaryBillAccessRecord {
   /** Paid staff bill employee places not used yet. */
   staff_slots_left: number;
   staff_price_ranges: SalaryStaffPriceRange[];
+  /**
+   * Confirmation for online PDF / staff-range payments. `text` is empty when the admin turned the
+   * tick-box off; the client then skips the confirm step.
+   */
+  pay_confirm: { enabled: boolean; text_en: string; text_bn: string };
   calc: SalaryArrearsCalcInfo;
   /** Whether the next arrears calculation is allowed. */
   can_calculate: boolean;

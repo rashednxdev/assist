@@ -585,7 +585,8 @@ export function SalaryArrearsBill({
   /** Payment progress or result shown beside the download buttons. */
   notice: React.ReactNode;
   accessPanel: React.ReactNode;
-  contactsPanel: React.ReactNode;
+  /** Optional; omitted on the salary page so contact numbers stay out of Bill print Access. */
+  contactsPanel?: React.ReactNode;
 }) {
   const t = salaryCopy(locale);
   const num = (v: string | number) => localNum(locale, v);
@@ -911,7 +912,7 @@ export function SalaryArrearsBill({
 
             <div className="space-y-4" data-pdf-exclude>
               {accessPanel}
-              {contactsPanel}
+              {contactsPanel ?? null}
             </div>
           </>
         ) : null}

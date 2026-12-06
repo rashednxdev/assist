@@ -9,18 +9,22 @@ import type {
   SalaryFreeCalcsSettingsRecord,
   SalaryFreeTrFormSettingsRecord,
   SalaryOfficeSettingsRecord,
+  SalaryPayConfirmRecord,
   SalaryPayPricesRecord,
   SalaryStaffPriceRange,
   SalaryTrNotice,
 } from '@ibas/shared-types';
 import {
   SALARY_DEFAULT_BULK_SIZE,
+  SALARY_DEFAULT_PAY_CONFIRM_BN,
+  SALARY_DEFAULT_PAY_CONFIRM_EN,
   SALARY_DEFAULT_PDF_PRICE,
   SALARY_DEFAULT_STAFF_PRICE_RANGES,
   SALARY_MIN_PDF_PRICE,
   SALARY_FREE_ARREARS_CALCS,
   SALARY_MAX_FREE_CALCS,
   SALARY_MAX_FREE_TR_COUNT,
+  SALARY_PAY_CONFIRM_MAX,
 } from '@ibas/shared-types';
 import { apiFetch } from '@/lib/api-client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -203,11 +207,11 @@ function PayPricesEditor() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Online payment prices (SSLCommerz)</CardTitle>
+        <CardTitle className="text-base">Range &amp; value pricing (SSLCommerz)</CardTitle>
         <CardDescription>
-          The charge for each arrear bill / T.R. Form download when the user has no approved bill, and the price per
-          employee when a user buys places for the Office Staff Arrear Bill. A user who buys 12 employees in a range
-          priced ৳ 15 pays ৳ 180 and can then add 12 employees.
+          Set the PDF charge (value) and staff employee ranges. Users without approved bills can pay these amounts
+          online and download or add staff immediately — no separate admin approval is needed for a paid download.
+          Example: 12 employees in a ৳ 15 range costs ৳ 180 and unlocks 12 places.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -286,8 +290,128 @@ function PayPricesEditor() {
                   {saving ? 'Saving…' : 'Save prices'}
                 </Button>
               </div>
-              <p className="text-xs text-muted">Ranges must not overlap. A user can only buy a number of employees that falls inside a range.</p>
+              <p className="text-xs text-muted">
+                Ranges must not overlap. Users can always buy one employee at a time (no bulk approval). Buying a larger
+                count uses the matching range&apos;s rate, or the nearest range if the count sits in a gap.
+              </p>
             </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** On/Off + editable tick-box text shown before PDF / staff-range payments. */
+function PayConfirmEditor() {
+  const [enabled, setEnabled] = useState(true);
+  const [confirmEn, setConfirmEn] = useState(SALARY_DEFAULT_PAY_CONFIRM_EN);
+  const [confirmBn, setConfirmBn] = useState(SALARY_DEFAULT_PAY_CONFIRM_BN);
+  const [loaded, setLoaded] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    apiFetch<{ data: SalaryPayConfirmRecord }>('/salary/admin/pay-confirm')
+      .then((res) => {
+        setEnabled(res.data.enabled);
+        setConfirmEn(res.data.confirm_en);
+        setConfirmBn(res.data.confirm_bn);
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load'))
+      .finally(() => setLoaded(true));
+  }, []);
+
+  async function save(nextEnabled = enabled) {
+    setSaving(true);
+    setStatus('');
+    setError('');
+    try {
+      const res = await apiFetch<{ data: SalaryPayConfirmRecord }>('/salary/admin/pay-confirm', {
+        method: 'PUT',
+        body: JSON.stringify({
+          enabled: nextEnabled,
+          confirm_en: confirmEn.trim(),
+          confirm_bn: confirmBn.trim(),
+        }),
+      });
+      setEnabled(res.data.enabled);
+      setConfirmEn(res.data.confirm_en);
+      setConfirmBn(res.data.confirm_bn);
+      setStatus(
+        res.data.enabled
+          ? 'Saved. Users must tick this confirmation before paying a PDF charge or a staff range pack.'
+          : 'Saved. The confirmation tick-box is off — payment dialogs go straight to Proceed.',
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Payment confirmation message</CardTitle>
+        <CardDescription>
+          Shown as a required tick-box on the payment summary (PDF charge) and when buying staff places by range. Turn
+          it off to skip the tick-box. Empty fields fall back to the default wording.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {status ? <Alert variant="success">{status}</Alert> : null}
+        {error ? <Alert variant="error">{error}</Alert> : null}
+        {!loaded ? (
+          error ? null : <p className="text-sm text-muted">Loading…</p>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
+              <div className="flex items-center gap-2 text-sm">
+                <span className="font-medium">Confirmation tick-box:</span>
+                {enabled ? <Badge variant="success">On</Badge> : <Badge variant="secondary">Off</Badge>}
+              </div>
+              <Button
+                type="button"
+                variant={enabled ? 'outline' : 'default'}
+                disabled={saving}
+                onClick={() => void save(!enabled)}
+              >
+                {saving ? 'Saving…' : enabled ? 'Turn Off' : 'Turn On'}
+              </Button>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="pay-confirm-en" className="text-xs">
+                English confirmation
+              </Label>
+              <textarea
+                id="pay-confirm-en"
+                rows={3}
+                maxLength={SALARY_PAY_CONFIRM_MAX}
+                value={confirmEn}
+                disabled={saving}
+                onChange={(e) => setConfirmEn(e.target.value)}
+                className="ibas-textarea min-h-[72px] text-sm"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="pay-confirm-bn" className="text-xs">
+                Bangla confirmation
+              </Label>
+              <textarea
+                id="pay-confirm-bn"
+                rows={3}
+                maxLength={SALARY_PAY_CONFIRM_MAX}
+                value={confirmBn}
+                disabled={saving}
+                onChange={(e) => setConfirmBn(e.target.value)}
+                className="ibas-textarea min-h-[72px] text-sm"
+              />
+            </div>
+            <Button type="button" onClick={() => void save()} disabled={saving}>
+              {saving ? 'Saving…' : 'Save confirmation text'}
+            </Button>
           </>
         )}
       </CardContent>
@@ -778,6 +902,7 @@ export function SalaryAccessSettings() {
     <div className="space-y-6">
       <BulkSizeEditor />
       <PayPricesEditor />
+      <PayConfirmEditor />
       <OfficeSettingsEditor />
       <FreeCalcsEditor />
       <TrNoticeVisibilityEditor />

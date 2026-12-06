@@ -4,6 +4,8 @@ import {
   SALARY_CALCS_PER_BILL,
   SALARY_CALC_LIMIT_CODE,
   SALARY_DEFAULT_BULK_SIZE,
+  SALARY_DEFAULT_PAY_CONFIRM_BN,
+  SALARY_DEFAULT_PAY_CONFIRM_EN,
   SALARY_DEFAULT_PDF_PRICE,
   SALARY_DEFAULT_STAFF_PRICE_RANGES,
   SALARY_STAFF_PAYMENT_CODE,
@@ -40,7 +42,9 @@ import {
   type UpdateSalaryBillAccessDto,
   type UpdateSalaryBulkSizeDto,
   type UpdateSalaryContactsDto,
+  type SalaryPayConfirmRecord,
   type SalaryPayPricesRecord,
+  type UpdateSalaryPayConfirmDto,
   type UpdateSalaryPayPricesDto,
 } from '@ibas/shared-types';
 import type { AuthUser } from '../../middleware/auth.js';
@@ -176,14 +180,51 @@ export async function updateSalaryPayPrices(dto: UpdateSalaryPayPricesDto, updat
   return getSalaryPayPrices();
 }
 
+function payConfirmText(raw: string | null | undefined, fallback: string): string {
+  const trimmed = (raw ?? '').trim();
+  return trimmed || fallback;
+}
+
+export async function getSalaryPayConfirm(): Promise<SalaryPayConfirmRecord> {
+  const doc = await SalarySettings.findOne({ key: SETTINGS_KEY })
+    .select('pay_confirm_enabled pay_confirm_en pay_confirm_bn updated_at')
+    .lean();
+  return {
+    enabled: doc?.pay_confirm_enabled !== false,
+    confirm_en: payConfirmText(doc?.pay_confirm_en, SALARY_DEFAULT_PAY_CONFIRM_EN),
+    confirm_bn: payConfirmText(doc?.pay_confirm_bn, SALARY_DEFAULT_PAY_CONFIRM_BN),
+    updated_at: doc?.updated_at?.toISOString() ?? null,
+  };
+}
+
+export async function updateSalaryPayConfirm(dto: UpdateSalaryPayConfirmDto, updatedBy: string): Promise<SalaryPayConfirmRecord> {
+  const en = dto.confirm_en.trim() || SALARY_DEFAULT_PAY_CONFIRM_EN;
+  const bn = dto.confirm_bn.trim() || SALARY_DEFAULT_PAY_CONFIRM_BN;
+  await SalarySettings.findOneAndUpdate(
+    { key: SETTINGS_KEY },
+    {
+      $set: {
+        pay_confirm_enabled: dto.enabled,
+        pay_confirm_en: en,
+        pay_confirm_bn: bn,
+        updated_by: new mongoose.Types.ObjectId(updatedBy),
+        updated_at: new Date(),
+      },
+    },
+    { upsert: true, setDefaultsOnInsert: true },
+  );
+  return getSalaryPayConfirm();
+}
+
 export async function getMyBillAccess(user: AuthUser): Promise<SalaryBillAccessRecord> {
-  const [doc, { contacts }, officeContacts, { bulk_size }, { pdf_price, staff_price_ranges }, calcDoc, freeLimit, freeTr] =
+  const [doc, { contacts }, officeContacts, { bulk_size }, { pdf_price, staff_price_ranges }, payConfirm, calcDoc, freeLimit, freeTr] =
     await Promise.all([
       SalaryBillAccess.findOne({ user_id: user.id }),
       getSalaryContacts(),
       salaryOfficeContacts(user.id),
       getSalaryBulkSize(),
       getSalaryPayPrices(),
+      getSalaryPayConfirm(),
       SalaryCalcUsage.findOne({ user_id: user.id }).select('free_used unprinted staff_slots staff_slots_used').lean(),
       salaryFreeCalcLimit(user.id),
       salaryFreeTrUsage(user.id),
@@ -206,6 +247,11 @@ export async function getMyBillAccess(user: AuthUser): Promise<SalaryBillAccessR
     pdf_price,
     staff_slots_left: Math.max(0, (calcDoc?.staff_slots ?? 0) - (calcDoc?.staff_slots_used ?? 0)),
     staff_price_ranges,
+    pay_confirm: {
+      enabled: payConfirm.enabled,
+      text_en: payConfirm.confirm_en,
+      text_bn: payConfirm.confirm_bn,
+    },
     calc,
     can_calculate:
       user.status === 'active' &&

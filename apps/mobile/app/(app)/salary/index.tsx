@@ -334,6 +334,28 @@ export default function SalaryOn2026Screen() {
           access && (access.unlimited || access.remaining > 0 || access.free_tr_form === 'available');
         if (!covered) {
           const price = access?.pdf_price ?? 20;
+          const confirmOn = Boolean(access?.pay_confirm?.enabled);
+          const confirmText =
+            confirmOn && access
+              ? (locale === 'bn' ? access.pay_confirm.text_bn : access.pay_confirm.text_en).trim()
+              : '';
+          if (confirmOn && confirmText) {
+            const agreed = await new Promise<boolean>((resolve) => {
+              Alert.alert(
+                'Confirmation',
+                confirmText,
+                [
+                  { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+                  { text: 'I agree', onPress: () => resolve(true) },
+                ],
+                { cancelable: true, onDismiss: () => resolve(false) },
+              );
+            });
+            if (!agreed) {
+              setDownloading(false);
+              return;
+            }
+          }
           const proceed = await new Promise<boolean>((resolve) => {
             Alert.alert(
               'Payment summary',

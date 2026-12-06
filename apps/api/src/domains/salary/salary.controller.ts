@@ -21,6 +21,7 @@ import {
   updateSalaryAdminNoteSchema,
   updateSalaryBillAccessSchema,
   updateSalaryBulkSizeSchema,
+  updateSalaryPayConfirmSchema,
   updateSalaryPayPricesSchema,
   updateSalaryContactsSchema,
   updateSalaryFreeCalcsSchema,
@@ -325,4 +326,13 @@ export async function getSalaryPayPricesHandler(_req: AuthRequest, res: Response
 export async function updateSalaryPayPricesHandler(req: AuthRequest, res: Response): Promise<void> {
   const dto = parseBody(updateSalaryPayPricesSchema, req.body);
   res.json({ data: await accessService.updateSalaryPayPrices(dto, authUser(req).id) });
+}
+
+export async function getSalaryPayConfirmHandler(_req: AuthRequest, res: Response): Promise<void> {
+  res.json({ data: await accessService.getSalaryPayConfirm() });
+}
+
+export async function updateSalaryPayConfirmHandler(req: AuthRequest, res: Response): Promise<void> {
+  const dto = parseBody(updateSalaryPayConfirmSchema, req.body);
+  res.json({ data: await accessService.updateSalaryPayConfirm(dto, authUser(req).id) });
 }

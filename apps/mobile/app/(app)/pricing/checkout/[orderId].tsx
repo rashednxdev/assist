@@ -56,8 +56,8 @@ function Receipt({ order }: { order: PaymentOrderRecord }) {
       {order.exam_part_name ? <Row label="Part" value={order.exam_part_name} /> : null}
       {order.exam_subject_name ? <Row label="Subject" value={order.exam_subject_name} /> : null}
       <Row label="Price" value={formatBdt(order.price)} />
-      <Row label={order.charge_label} value={formatBdt(order.charge)} />
-      <Row label="Total" value={formatBdt(order.total)} />
+      {order.charge > 0 ? <Row label={order.charge_label} value={formatBdt(order.charge)} /> : null}
+      <Row label="Total" value={formatBdt(order.charge > 0 ? order.total : order.price)} />
       <Row label="Method" value={PAYMENT_METHOD_LABELS[order.method]} />
       {order.payer_account ? <Row label="Your bKash" value={order.payer_account} /> : null}
       {order.trx_id ? <Row label="Transaction ID" value={order.trx_id} mono /> : null}
@@ -102,8 +102,8 @@ function CartReceipt({ cart }: { cart: CartRecord }) {
       <CartItems cart={cart} showAccess />
       <View style={styles.receipt}>
         <Row label="Price" value={formatBdt(cart.price)} />
-        <Row label={cart.charge_label} value={formatBdt(cart.charge)} />
-        <Row label="Total" value={formatBdt(cart.total)} />
+        {cart.charge > 0 ? <Row label={cart.charge_label} value={formatBdt(cart.charge)} /> : null}
+        <Row label="Total" value={formatBdt(cart.charge > 0 ? cart.total : cart.price)} />
         <Row label="Method" value={PAYMENT_METHOD_LABELS[cart.method]} />
         {cart.payer_account ? <Row label="Your bKash" value={cart.payer_account} /> : null}
         {cart.trx_id ? <Row label="Transaction ID" value={cart.trx_id} mono /> : null}

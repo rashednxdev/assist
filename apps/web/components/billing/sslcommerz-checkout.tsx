@@ -17,6 +17,34 @@ export type CheckoutRef = { purpose: 'package_order'; order_id: string } | { pur
 
 const CHANNELS = ['বিকাশ', 'নগদ', 'রকেট', 'উপায়', 'ভিসা / মাস্টারকার্ড', 'ইন্টারনেট ব্যাংকিং'];
 
+/** Channel chips + SSLCommerz multi-gateway logo — sits between confirm and method. */
+export function SslcommerzChannelsBlock() {
+  return (
+    <section className="space-y-3 rounded-2xl border border-[#d7e4ee] bg-white p-5 shadow-xs sm:p-6">
+      <div className="flex flex-wrap gap-2">
+        {CHANNELS.map((c) => (
+          <span
+            key={c}
+            className="rounded-full border border-[#d7e4ee] bg-[#f4f9fd] px-3 py-1 text-xs font-semibold text-[#0a2f5b]"
+          >
+            {c}
+          </span>
+        ))}
+      </div>
+      <div className="rounded-xl border border-[#eef4f9] bg-[#fafcfe] p-3">
+        <a target="_blank" rel="noopener noreferrer" href="https://www.sslcommerz.com/" title="SSLCommerz" className="block">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="https://securepay.sslcommerz.com/public/image/SSLCommerz-Pay-With-logo-All-Size-05.png"
+            alt="SSLCommerz Payment Channels"
+            className="h-auto w-full rounded-lg"
+          />
+        </a>
+      </div>
+    </section>
+  );
+}
+
 /** Starts SSLCommerz for an order or cart and handles the `?payment=&tran_id=` return. */
 export function useSslcommerzCheckout(ref: CheckoutRef | null, onSettled: () => void) {
   const [config, setConfig] = useState<PaymentsConfig | null>(null);
@@ -94,7 +122,7 @@ export function useSslcommerzCheckout(ref: CheckoutRef | null, onSettled: () => 
 
 export function SslcommerzMethodCard({ sandbox }: { sandbox: boolean }) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-[#c5dff6] bg-white shadow-xs">
+    <section className="overflow-hidden rounded-2xl border border-[#c5dff6] bg-white shadow-xs lg:sticky lg:top-20">
       <div className="flex items-center justify-between gap-3 bg-gradient-to-r from-[#0a2f5b] to-[#1566b8] px-5 py-3 text-white sm:px-6">
         <h2 className="text-base font-bold">পেমেন্টের মাধ্যম · SSLCommerz</h2>
         <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-bold">
@@ -102,36 +130,10 @@ export function SslcommerzMethodCard({ sandbox }: { sandbox: boolean }) {
           নির্বাচিত
         </span>
       </div>
-      <div className="space-y-4 p-5 sm:p-6">
+      <div className="space-y-3 p-5 sm:p-6">
         <p className="text-sm text-slate-600">
-          নিরাপদ SSLCommerz পেমেন্ট পেজে আপনার পছন্দের মাধ্যমে পরিশোধ করুন। পেমেন্ট যাচাই হলেই কোর্স সঙ্গে সঙ্গে চালু হবে।
+          নিরাপদ SSLCommerz পেজে পেমেন্ট সম্পন্ন হলেই কোর্স সঙ্গে সঙ্গে চালু হবে।
         </p>
-        <div className="flex flex-wrap gap-2">
-          {CHANNELS.map((c) => (
-            <span
-              key={c}
-              className="rounded-full border border-[#d7e4ee] bg-[#f4f9fd] px-3 py-1 text-xs font-semibold text-[#0a2f5b]"
-            >
-              {c}
-            </span>
-          ))}
-        </div>
-        <div className="rounded-xl border border-[#eef4f9] bg-[#fafcfe] p-3">
-          <a
-            target="_blank"
-            rel="noopener noreferrer"
-            href="https://www.sslcommerz.com/"
-            title="SSLCommerz"
-            className="block"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="https://securepay.sslcommerz.com/public/image/SSLCommerz-Pay-With-logo-All-Size-05.png"
-              alt="SSLCommerz Payment Channels"
-              className="h-auto w-full rounded-lg"
-            />
-          </a>
-        </div>
         {sandbox ? (
           <Alert variant="warning">টেস্ট মোড (SSLCommerz স্যান্ডবক্স): কোনো আসল টাকা কাটা হবে না।</Alert>
         ) : null}
@@ -157,7 +159,7 @@ export function SslcommerzPayAside({
   const { busy, verifying, error, notice, start, config } = checkout;
   const unavailable = config != null && !config.enabled;
   return (
-    <aside className="rounded-2xl border border-[#c5dff6] bg-white p-6 shadow-xs lg:sticky lg:top-20">
+    <aside className="rounded-2xl border border-[#c5dff6] bg-white p-6 shadow-xs">
       <h2 className="text-base font-bold text-[#0a2f5b]">পেমেন্ট নিশ্চিত করুন</h2>
       <div className="mt-3 flex items-baseline justify-between border-b border-[#eef4f9] pb-3">
         <span className="text-sm text-slate-500">মোট প্রদেয়</span>

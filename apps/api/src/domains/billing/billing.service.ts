@@ -1021,14 +1021,20 @@ export async function createOrder(user: AuthUser, body: unknown): Promise<Paymen
     price: pkg.price,
   });
   if (open) {
-    open.charge = computeCharge(pkg.price, settings);
+    open.charge = 0;
     open.charge_label = settings.charge_label;
-    open.total = roundTaka(open.price + open.charge);
+    open.total = roundTaka(open.price);
     await refreshWindow(open);
     await open.save();
     return toOrderRecord(open);
   }
-  const order = await createOrderDoc({ userId: user.id, pkg, settings, method: pkg.price > 0 ? 'bkash_demo' : 'free' });
+  const order = await createOrderDoc({
+    userId: user.id,
+    pkg,
+    settings,
+    method: pkg.price > 0 ? 'sslcommerz' : 'free',
+    charge: 0,
+  });
   if (order.total === 0) {
     order.status = 'paid';
     order.paid_at = new Date();
@@ -1306,18 +1312,11 @@ export async function createCart(user: AuthUser, body: unknown): Promise<CartRec
     throw new AppError(503, 'PAYMENTS_PAUSED', 'Online payment is paused. Please try again later.');
   }
   const cartId = crypto.randomUUID();
-  const method: IPaymentOrder['method'] = subtotal > 0 ? 'bkash_demo' : 'free';
-  // A fixed charge is per payment, so it lands on the first paid item only.
-  let fixedCharged = false;
+  const method: IPaymentOrder['method'] = subtotal > 0 ? 'sslcommerz' : 'free';
   const orders: IPaymentOrder[] = [];
   for (const pkg of ordered) {
     const price = quote.priceById[String(pkg._id)] ?? pkg.price;
-    let charge = computeCharge(price, settings);
-    if (settings.charge_type === 'fixed' && price > 0) {
-      if (fixedCharged) charge = 0;
-      fixedCharged = true;
-    }
-    orders.push(await createOrderDoc({ userId: user.id, pkg, settings, method, price, charge, cartId }));
+    orders.push(await createOrderDoc({ userId: user.id, pkg, settings, method, price, charge: 0, cartId }));
   }
   if (subtotal === 0) {
     for (const o of orders) {
@@ -1464,15 +1463,23 @@ export async function gatewayCheckoutFor(
   if (!settings.gateway_enabled) {
     throw new AppError(503, 'PAYMENTS_PAUSED', 'Online payment is paused. Please try again later.');
   }
-  const amount = roundTaka(pending.reduce((s, o) => s + o.total, 0));
-  if (amount <= 0) throw badRequest('Nothing to pay for this checkout.');
+  // Strip legacy bKash / channel fees so the gateway sees package price only.
   const until = new Date(Date.now() + GATEWAY_HOLD_MS);
   for (const o of pending) {
+    let dirty = false;
+    if (o.charge !== 0 || o.total !== roundTaka(o.price)) {
+      o.charge = 0;
+      o.total = roundTaka(o.price);
+      dirty = true;
+    }
     if (!o.expires_at || o.expires_at < until) {
       o.expires_at = until;
-      await o.save();
+      dirty = true;
     }
+    if (dirty) await o.save();
   }
+  const amount = roundTaka(pending.reduce((s, o) => s + o.price, 0));
+  if (amount <= 0) throw badRequest('Nothing to pay for this checkout.');
   return {
     orders: pending,
     amount,

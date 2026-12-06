@@ -179,13 +179,15 @@ function CheckoutSheet({
             <Text style={styles.lineLabel}>Package price</Text>
             <Text style={styles.lineValue}>{formatBdt(pkg.price)}</Text>
           </View>
-          <View style={styles.line}>
-            <Text style={styles.lineLabel}>
-              {charge_label}
-              {charge_type === 'percent' && charge > 0 ? ` (${charge_value}%)` : ''}
-            </Text>
-            <Text style={styles.lineValue}>{formatBdt(charge)}</Text>
-          </View>
+          {charge > 0 ? (
+            <View style={styles.line}>
+              <Text style={styles.lineLabel}>
+                {charge_label}
+                {charge_type === 'percent' ? ` (${charge_value}%)` : ''}
+              </Text>
+              <Text style={styles.lineValue}>{formatBdt(charge)}</Text>
+            </View>
+          ) : null}
           <View style={[styles.line, styles.totalLine]}>
             <Text style={styles.totalLabel}>Total</Text>
             <Text style={styles.totalLabel}>{formatBdt(total)}</Text>

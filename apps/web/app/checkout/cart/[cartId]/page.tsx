@@ -11,7 +11,12 @@ import { toBanglaDigits } from '@/lib/bangla-format';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
-import { SslcommerzMethodCard, SslcommerzPayAside, useSslcommerzCheckout } from '@/components/billing/sslcommerz-checkout';
+import {
+  SslcommerzChannelsBlock,
+  SslcommerzMethodCard,
+  SslcommerzPayAside,
+  useSslcommerzCheckout,
+} from '@/components/billing/sslcommerz-checkout';
 
 function bn(n: number | string): string {
   return toBanglaDigits(String(n));
@@ -259,27 +264,18 @@ export default function CartCheckoutPage() {
             <Items cart={cart} />
 
             <dl className="mt-4 space-y-2 border-t border-[#eef4f9] pt-4 text-sm">
-              <div className="flex justify-between">
-                <dt className="text-slate-500">উপমোট</dt>
-                <dd className="font-semibold text-[#0a2f5b]">{formatBdt(cart.price)}</dd>
-              </div>
-              {cart.charge > 0 ? (
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">{cart.charge_label}</dt>
-                  <dd className="font-semibold text-[#0a2f5b]">{formatBdt(cart.charge)}</dd>
-                </div>
-              ) : null}
               <div className="flex justify-between border-t border-[#eef4f9] pt-2 text-base font-extrabold text-[#0a2f5b]">
                 <dt>সর্বমোট</dt>
-                <dd>{formatBdt(cart.total)}</dd>
+                <dd>{formatBdt(cart.price)}</dd>
               </div>
             </dl>
           </section>
 
-          <SslcommerzMethodCard sandbox={checkout.config?.sandbox ?? false} />
+          <SslcommerzPayAside total={cart.price} checkout={checkout} onCancel={() => void close()} />
+          <SslcommerzChannelsBlock />
         </div>
 
-        <SslcommerzPayAside total={cart.total} checkout={checkout} onCancel={() => void close()} />
+        <SslcommerzMethodCard sandbox={checkout.config?.sandbox ?? false} />
       </div>
     </div>
   );

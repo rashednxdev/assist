@@ -83,15 +83,23 @@ export interface SessionParams {
 
 /** Creates a hosted checkout session (`gwprocess/v4/api.php`). */
 export async function createSession(params: SessionParams): Promise<GatewayPayload> {
+  // Round to 2 dp so merchant min/max and fee checks see a clean amount.
+  const amount = (Math.round(params.total_amount * 100) / 100).toFixed(2);
   const form = new URLSearchParams({
     ...credentials(),
     ...sslcommerzCallbackUrls(),
-    total_amount: params.total_amount.toFixed(2),
+    total_amount: amount,
     currency: 'BDT',
     tran_id: params.tran_id,
     product_name: params.product_name.slice(0, 250),
     product_category: params.product_category,
     product_profile: 'non-physical-goods',
+    // Explicit zero fees — merchant "convenience fee" / amount rules reject mismatched totals.
+    product_amount: amount,
+    vat: '0.00',
+    discount_amount: '0.00',
+    convenience_fee: '0.00',
+    emi_option: '0',
     num_of_item: '1',
     shipping_method: 'NO',
     cus_name: params.cus_name.slice(0, 50) || 'ProAssist User',

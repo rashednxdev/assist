@@ -193,8 +193,8 @@ export type BillingSettingsRecord = z.infer<typeof billingSettingsSchema>;
 
 export const DEFAULT_BILLING_SETTINGS: BillingSettingsRecord = {
   charge_type: 'percent',
-  charge_value: 1.85,
-  charge_label: 'bKash charge',
+  charge_value: 0,
+  charge_label: 'Payment charge',
   checkout_note: '',
   bkash_number: '',
   gateway_enabled: true,
@@ -364,17 +364,20 @@ export function roundTaka(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
-export function computeCharge(price: number, settings: Pick<BillingSettingsRecord, 'charge_type' | 'charge_value'>): number {
-  if (price <= 0) return 0;
-  if (settings.charge_type === 'percent') return roundTaka((price * settings.charge_value) / 100);
-  if (settings.charge_type === 'fixed') return roundTaka(settings.charge_value);
+/** Extra channel fees (bKash etc.) are disabled — user pays package price only via SSLCommerz. */
+export function computeCharge(
+  _price: number,
+  _settings: Pick<BillingSettingsRecord, 'charge_type' | 'charge_value'>,
+): number {
   return 0;
 }
 
-/** Charge for several packages paid together; a fixed charge is taken once per payment. */
-export function computeCartCharge(prices: number[], settings: Pick<BillingSettingsRecord, 'charge_type' | 'charge_value'>): number {
-  if (settings.charge_type === 'fixed') return prices.some((p) => p > 0) ? roundTaka(settings.charge_value) : 0;
-  return roundTaka(prices.reduce((s, p) => s + computeCharge(p, settings), 0));
+/** Charge for several packages paid together; always zero (no convenience / channel fee). */
+export function computeCartCharge(
+  _prices: number[],
+  _settings: Pick<BillingSettingsRecord, 'charge_type' | 'charge_value'>,
+): number {
+  return 0;
 }
 
 export function formatBdt(n: number): string {

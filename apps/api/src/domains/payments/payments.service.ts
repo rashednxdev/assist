@@ -243,7 +243,8 @@ export async function initiateSslcommerz(user: AuthUser, body: unknown): Promise
   if (!parsed.success) throw badRequest(parsed.error.issues.map((i) => i.message).join('; '));
   const dto = parsed.data;
   const prepared = await preparePayment(user, dto);
-  if (prepared.amount < 10) throw badRequest('Online payments must be at least ৳10.');
+  const amount = Math.round(prepared.amount * 100) / 100;
+  if (amount < 10) throw badRequest('Online payments must be at least ৳10.');
   const owner = await User.findById(user.id).select('full_name_en phone email').lean();
   if (!owner) throw notFound('User not found');
 
@@ -254,7 +255,7 @@ export async function initiateSslcommerz(user: AuthUser, body: unknown): Promise
     service_type: prepared.service_type,
     reference_id: prepared.reference_id,
     description: prepared.description,
-    amount: prepared.amount,
+    amount,
     currency: 'BDT',
     status: 'PENDING',
     sandbox: !sslcommerzIsLive(),
@@ -268,7 +269,7 @@ export async function initiateSslcommerz(user: AuthUser, body: unknown): Promise
   let session: GatewayPayload;
   try {
     session = await createSession({
-      total_amount: prepared.amount,
+      total_amount: amount,
       tran_id: tran.tran_id,
       product_name: prepared.description,
       product_category: prepared.category,

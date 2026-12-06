@@ -10,7 +10,12 @@ import { accessDate, accessDateTime, durationLabel } from '@/lib/billing-format'
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
-import { SslcommerzMethodCard, SslcommerzPayAside, useSslcommerzCheckout } from '@/components/billing/sslcommerz-checkout';
+import {
+  SslcommerzChannelsBlock,
+  SslcommerzMethodCard,
+  SslcommerzPayAside,
+  useSslcommerzCheckout,
+} from '@/components/billing/sslcommerz-checkout';
 
 const OPEN_HREF: Record<PaymentOrderRecord['kind'], { href: string; label: string }> = {
   exam_prep: { href: '/exam-prep', label: 'শেখা শুরু করুন' },
@@ -294,27 +299,18 @@ export default function CheckoutPage() {
             </div>
 
             <dl className="mt-4 space-y-2 border-t border-[#eef4f9] pt-4 text-sm">
-              <div className="flex justify-between">
-                <dt className="text-slate-500">প্যাকেজ মূল্য</dt>
-                <dd className="font-semibold text-[#0a2f5b]">{formatBdt(order.price)}</dd>
-              </div>
-              {order.charge > 0 ? (
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">{order.charge_label}</dt>
-                  <dd className="font-semibold text-[#0a2f5b]">{formatBdt(order.charge)}</dd>
-                </div>
-              ) : null}
               <div className="flex justify-between border-t border-[#eef4f9] pt-2 text-base font-extrabold text-[#0a2f5b]">
                 <dt>মোট</dt>
-                <dd>{formatBdt(order.total)}</dd>
+                <dd>{formatBdt(order.price)}</dd>
               </div>
             </dl>
           </section>
 
-          <SslcommerzMethodCard sandbox={checkout.config?.sandbox ?? false} />
+          <SslcommerzPayAside total={order.price} checkout={checkout} onCancel={() => void close()} />
+          <SslcommerzChannelsBlock />
         </div>
 
-        <SslcommerzPayAside total={order.total} checkout={checkout} onCancel={() => void close()} />
+        <SslcommerzMethodCard sandbox={checkout.config?.sandbox ?? false} />
       </div>
     </div>
   );

@@ -599,10 +599,10 @@ function SalarySummaryCard({
   const hasPayChange = results.some((r) => r.pay_change_effective_date && r.new_pay_before_pay_change != null);
 
   return (
-    <Card className="salary-print-avoid-break overflow-hidden border border-[#c5dff6] shadow-sm">
-      <div className="bg-[#0a2f5b] px-4 py-2.5 text-white sm:px-5">
-        <div className="text-sm font-bold">{t.summaryTitle}</div>
-        <p className="mt-0.5 text-xs text-[#c5dff6]/90">{t.summarySub(localNum(locale, grade), tk(oldPay))}</p>
+    <Card className="salary-print-avoid-break overflow-hidden border border-slate-200 shadow-sm">
+      <div className="bg-[#0a2f5b] px-4 py-3 text-white sm:px-5">
+        <div className="text-sm font-semibold tracking-tight">{t.summaryTitle}</div>
+        <p className="mt-0.5 text-xs text-[#c5dff6]">{t.summarySub(localNum(locale, grade), tk(oldPay))}</p>
       </div>
       <CardContent className="space-y-3 p-4 sm:p-5">
         <div className={`grid gap-3 ${hasPayChange ? 'sm:grid-cols-1' : 'sm:grid-cols-3'}`}>
@@ -644,7 +644,7 @@ function SalarySummaryCard({
           </div>
         ) : null}
         <div className="flex flex-wrap justify-center gap-2 print:hidden">
-          <Button type="button" onClick={onPdf} className="gap-2 bg-red-600 hover:bg-red-700">
+          <Button type="button" onClick={onPdf} className="gap-2 bg-[#0a2f5b] hover:bg-[#1566b8]">
             <Download className="h-4 w-4" />
             {t.pdf}
           </Button>
@@ -1306,11 +1306,11 @@ export default function SalaryOn2026Page() {
       lang={locale}
       className={`salary-print-root space-y-6 text-slate-900${printMode ? ` salary-print-mode-${printMode}` : ''}`}
     >
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 pb-4">
         <div className="salary-print-hero min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#1566b8]">{t.heroKicker}</p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#0a2f5b] sm:text-3xl">{t.heroTitle}</h1>
-          <p className="salary-hero-badge mt-1 text-sm text-slate-600">{t.heroBadge}</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#1566b8]">{t.heroKicker}</p>
+          <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-[#0a2f5b] sm:text-3xl">{t.heroTitle}</h1>
+          <p className="salary-hero-badge mt-1.5 max-w-2xl text-sm leading-relaxed text-slate-500">{t.heroBadge}</p>
           {shareNote ? <p className="mt-1 text-xs text-[#156f4d] print:hidden">{shareNote}</p> : null}
         </div>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
@@ -1354,16 +1354,16 @@ export default function SalaryOn2026Page() {
 
         <Card
           id="salary-calculator"
-          className="salary-print-hide scroll-mt-4 overflow-hidden rounded-2xl border border-slate-200 shadow-md"
+          className="salary-print-hide scroll-mt-4 overflow-hidden rounded-xl border border-slate-200 shadow-sm"
         >
-          <div className="bg-gradient-to-r from-[#0a2f5b] via-[#0f427d] to-[#1566b8] px-5 py-4 text-white sm:px-6">
+          <div className="bg-[#0a2f5b] px-5 py-3.5 text-white sm:px-6">
             <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/25">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/10">
                 <Calculator className="h-5 w-5" />
               </span>
               <div className="min-w-0">
-                <h2 className="text-base font-bold tracking-tight sm:text-lg">{t.currentPay}</h2>
-                <p className="text-xs text-[#c5dff6]">{t.calcSubtitle}</p>
+                <h2 className="text-base font-semibold tracking-tight sm:text-lg">{t.currentPay}</h2>
+                {t.calcSubtitle ? <p className="text-xs text-[#c5dff6]">{t.calcSubtitle}</p> : null}
               </div>
             </div>
           </div>
@@ -1839,20 +1839,18 @@ export default function SalaryOn2026Page() {
         {results ? (
           <section
             aria-label={t.thanksTitle}
-            className="salary-print-thanks salary-print-hide relative overflow-hidden rounded-2xl border border-rose-200/80 bg-gradient-to-br from-rose-50 via-white to-amber-50 px-5 py-8 text-center shadow-sm sm:px-8"
+            className="salary-print-thanks salary-print-hide rounded-xl border border-slate-200 bg-white px-5 py-7 text-center shadow-sm sm:px-8"
           >
-            <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-rose-200/40 blur-2xl salary-print-hide" />
-            <div className="pointer-events-none absolute -bottom-10 -left-6 h-28 w-28 rounded-full bg-amber-200/50 blur-2xl salary-print-hide" />
-            <div className="relative mx-auto flex max-w-2xl flex-col items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-100 text-rose-700 ring-4 ring-rose-50">
-                <HeartHandshake className="h-6 w-6" aria-hidden />
+            <div className="mx-auto flex max-w-2xl flex-col items-center gap-2.5">
+              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#eaf4fc] text-[#0a2f5b]">
+                <HeartHandshake className="h-5 w-5" aria-hidden />
               </div>
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-rose-700/80">{t.thanksKicker}</p>
-              <h2 className="text-balance text-xl font-extrabold text-slate-900 sm:text-2xl">{t.thanksTitle}</h2>
-              <p className="text-pretty text-sm leading-relaxed text-slate-700 sm:text-base">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#1566b8]">{t.thanksKicker}</p>
+              <h2 className="text-balance text-xl font-bold tracking-tight text-[#0a2f5b] sm:text-2xl">{t.thanksTitle}</h2>
+              <p className="text-pretty text-sm leading-relaxed text-slate-600 sm:text-base">
                 <RichText segments={t.thanksText} />
               </p>
-              <p className="text-sm font-semibold italic text-rose-800/90">{t.thanksSign}</p>
+              <p className="text-sm font-medium text-slate-500">{t.thanksSign}</p>
             </div>
           </section>
         ) : null}
@@ -1921,7 +1919,7 @@ export default function SalaryOn2026Page() {
               value: (
                 <span className="flex flex-wrap justify-end gap-1">
                   {billMonths.map((m) => (
-                    <span key={m} className="rounded-full bg-indigo-600 px-2 py-0.5 text-xs font-semibold text-white">
+                    <span key={m} className="rounded-full bg-[#0a2f5b] px-2 py-0.5 text-xs font-semibold text-white">
                       {monthText(locale, m)}
                     </span>
                   ))}

@@ -24,16 +24,34 @@ function statusLabel(t: SalaryCopy, access: SalaryBillAccessRecord): string {
   return t.accessStatusNone;
 }
 
-function SectionFrame({ title, badge, children }: { title: string; badge?: string; children: React.ReactNode }) {
+function statusTone(access: SalaryBillAccessRecord): string {
+  if (access.unlimited || access.remaining > 0) return 'bg-emerald-50 text-emerald-800 ring-emerald-200';
+  if (access.request.pending) return 'bg-amber-50 text-amber-900 ring-amber-200';
+  return 'bg-slate-100 text-slate-700 ring-slate-200';
+}
+
+function SectionFrame({
+  title,
+  badge,
+  badgeClass,
+  children,
+}: {
+  title: string;
+  badge?: string;
+  badgeClass?: string;
+  children: React.ReactNode;
+}) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-red-100 bg-gradient-to-br from-rose-50 via-white to-white shadow-sm print:hidden">
-      <div className="flex items-center justify-between gap-2 bg-gradient-to-br from-red-600 via-rose-600 to-red-900 px-4 py-2.5">
-        <h3 className="text-sm font-bold text-white">{title}</h3>
+    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm print:hidden">
+      <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-[#0a2f5b] px-4 py-2.5">
+        <h3 className="text-sm font-semibold tracking-tight text-white">{title}</h3>
         {badge ? (
-          <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-red-700">{badge}</span>
+          <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ${badgeClass ?? 'bg-slate-100 text-slate-700 ring-slate-200'}`}>
+            {badge}
+          </span>
         ) : null}
       </div>
-      <div className="space-y-3 px-4 py-3 text-sm text-slate-700">{children}</div>
+      <div className="space-y-3 px-4 py-3.5 text-sm text-slate-700">{children}</div>
     </section>
   );
 }
@@ -111,7 +129,7 @@ function BulkRequestForm({
           />
         </div>
         <div className="flex flex-wrap gap-2 sm:col-span-2">
-          <Button type="button" onClick={() => void submit()} disabled={sending} className="bg-red-600 shadow-sm hover:bg-red-700">
+          <Button type="button" onClick={() => void submit()} disabled={sending} className="bg-[#0a2f5b] shadow-sm hover:bg-[#1566b8]">
             {sending ? t.requestSending : t.requestBtn}
           </Button>
           <Button
@@ -119,7 +137,7 @@ function BulkRequestForm({
             variant="outline"
             onClick={onCancel}
             disabled={sending}
-            className="border-red-200 bg-white text-red-700 hover:bg-rose-50"
+            className="border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
           >
             {t.cancel}
           </Button>
@@ -161,7 +179,7 @@ export function SalaryBulkRequestDialog({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 print:hidden" role="dialog" aria-modal="true">
       <button type="button" aria-label={t.cancel} className="absolute inset-0 bg-slate-900/50" onClick={onClose} />
       <div className="relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-surface shadow-xl">
-        <div className="flex items-start justify-between gap-3 bg-gradient-to-br from-red-600 via-rose-600 to-red-900 px-5 py-3 text-white">
+        <div className="flex items-start justify-between gap-3 bg-[#0a2f5b] px-5 py-3 text-white">
           <h2 className="flex items-center gap-2 text-base font-bold">
             <Plus className="h-5 w-5" />
             {sent ? t.requestSent : pending ? t.requestUpdateBtn : access.remaining > 0 ? t.newBulkBtn : t.requestDialogTitle}
@@ -177,7 +195,7 @@ export function SalaryBulkRequestDialog({
                 <span className="block font-semibold">{t.requestSent}</span>
               </Alert>
               <div className="flex justify-end">
-                <Button type="button" onClick={onClose} className="min-w-24 bg-red-600 shadow-sm hover:bg-red-700" autoFocus>
+                <Button type="button" onClick={onClose} className="min-w-24 bg-[#0a2f5b] shadow-sm hover:bg-[#1566b8]" autoFocus>
                   {t.ok}
                 </Button>
               </div>
@@ -237,8 +255,8 @@ export function SalaryBillAccessPanel({
 
   if (access.unlimited) {
     return (
-      <SectionFrame title={t.accessTitle} badge={statusLabel(t, access)}>
-        <p>{t.accessUnlimited}</p>
+      <SectionFrame title={t.accessTitle} badge={statusLabel(t, access)} badgeClass={statusTone(access)}>
+        <p className="text-sm text-slate-600">{t.accessUnlimited}</p>
       </SectionFrame>
     );
   }
@@ -246,19 +264,19 @@ export function SalaryBillAccessPanel({
   const pending = access.request.pending;
 
   return (
-    <SectionFrame title={t.accessTitle} badge={statusLabel(t, access)}>
-      <div className="grid grid-cols-3 gap-2 text-center">
-        <div className="rounded-lg border border-red-100 bg-white px-2 py-2">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-red-700">{t.accessColApproved}</p>
-          <p className="mt-0.5 text-lg font-bold tabular-nums text-slate-900">{num(access.bill_limit)}</p>
+    <SectionFrame title={t.accessTitle} badge={statusLabel(t, access)} badgeClass={statusTone(access)}>
+      <div className="grid grid-cols-3 divide-x divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-slate-50/70">
+        <div className="px-2 py-3 text-center sm:px-3">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{t.accessColApproved}</p>
+          <p className="mt-1 text-xl font-bold tabular-nums text-[#0a2f5b]">{num(access.bill_limit)}</p>
         </div>
-        <div className="rounded-lg border border-red-100 bg-white px-2 py-2">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-red-700">{t.accessColUsed}</p>
-          <p className="mt-0.5 text-lg font-bold tabular-nums text-slate-900">{num(access.bills_used)}</p>
+        <div className="px-2 py-3 text-center sm:px-3">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{t.accessColUsed}</p>
+          <p className="mt-1 text-xl font-bold tabular-nums text-slate-800">{num(access.bills_used)}</p>
         </div>
-        <div className="rounded-lg border border-red-100 bg-white px-2 py-2">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-red-700">{t.accessColRemaining}</p>
-          <p className={`mt-0.5 text-lg font-bold tabular-nums ${access.remaining > 0 ? 'text-[#0a2f5b]' : 'text-red-700'}`}>
+        <div className="px-2 py-3 text-center sm:px-3">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{t.accessColRemaining}</p>
+          <p className={`mt-1 text-xl font-bold tabular-nums ${access.remaining > 0 ? 'text-emerald-700' : 'text-slate-800'}`}>
             {num(access.remaining)}
           </p>
         </div>
@@ -267,7 +285,7 @@ export function SalaryBillAccessPanel({
       {pending ? (
         <p className="text-xs font-medium text-amber-800">{t.accessWaiting}</p>
       ) : access.remaining <= 0 ? (
-        <p className="text-xs font-medium text-slate-600">
+        <p className="text-xs leading-relaxed text-slate-500">
           {access.bill_limit > 0 ? t.accessUsedUp(num(access.bill_limit)) : t.accessNone}
           {access.free_tr_form !== 'available' ? ` ${t.accessPayHint(num(access.pdf_price))}` : ''}
         </p>
@@ -292,7 +310,7 @@ export function SalaryBillContacts({
     <SectionFrame title={office ? t.contactsOfficeTitle(office) : t.contactsTitle}>
       <div className="-mx-4 -my-3 overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="bg-rose-50 text-left text-xs font-semibold uppercase tracking-wide text-red-700">
+          <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
             <tr>
               <th className="w-10 px-4 py-2">#</th>
               <th className="px-4 py-2">{t.contactName}</th>
@@ -302,13 +320,13 @@ export function SalaryBillContacts({
           </thead>
           <tbody>
             {contacts.map((c, i) => (
-              <tr key={`${c.number}-${i}`} className="border-t border-red-100">
+              <tr key={`${c.number}-${i}`} className="border-t border-slate-200">
                 <td className="px-4 py-2 text-slate-500">{localNum(locale, i + 1)}</td>
                 <td className="px-4 py-2 font-medium text-slate-800">{c.label || '—'}</td>
                 <td className="px-4 py-2">
                   <a
                     href={`tel:${c.number.replace(/\s/g, '')}`}
-                    className="inline-flex items-center gap-1.5 font-mono font-semibold text-red-700 hover:underline"
+                    className="inline-flex items-center gap-1.5 font-mono font-semibold text-[#0a2f5b] hover:underline"
                   >
                     <Phone className="h-3.5 w-3.5" />
                     {c.number}
@@ -320,7 +338,7 @@ export function SalaryBillContacts({
                       href={whatsappHref(c.number)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-0.5 text-xs font-semibold text-white shadow-sm hover:bg-red-700"
+                      className="inline-flex items-center gap-1.5 rounded-md bg-[#0a2f5b] px-2.5 py-0.5 text-xs font-semibold text-white hover:bg-[#1566b8]"
                     >
                       <MessageCircle className="h-3.5 w-3.5" />
                       {t.whatsapp}

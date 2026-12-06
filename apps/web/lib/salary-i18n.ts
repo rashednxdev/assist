@@ -628,7 +628,7 @@ const salaryBn: SalaryCopy = {
   shareBtn: salaryEn.shareBtn,
   linkCopied: 'লিংক কপি হয়েছে — যে কাউকে শেয়ার করুন।',
   heroKicker: 'জাতীয় বেতনস্কেল',
-  heroTitle: 'জাতীয় বেতনস্কেল-২০২৬-এ আপনার বকেয়া বিল ও মূল বেতন',
+  heroTitle: 'জাতীয় বেতনস্কেল-২০২৬-মোতাবেক বকেয়া বিল',
   heroBadge: 'নিট বকেয়াসহ প্রস্তুতকৃত বকেয়া বিল ডাউনলোড করুন',
   publishedNote: 'নিচে দেখানো জাতীয় বেতনস্কেল ২০২৬-এর রূপান্তর পর্যায়ের ভিত্তিতে।',
   rules: [
@@ -834,7 +834,7 @@ const salaryBn: SalaryCopy = {
   calcStepPeriod: 'বকেয়ার সময়কাল',
   calcStepDetails: 'চাকরির তথ্য',
   calcStepHousing: 'বাড়ি ভাড়া',
-  calcSubtitle: 'নিচের ধাপগুলো পূরণ করুন। নীল চিহ্নিত ঘরগুলো আবশ্যক।',
+  calcSubtitle: '',
   paySummaryTitle: 'পেমেন্ট সারসংক্ষেপ',
   paySummaryIntro: 'কর্মচারীর তথ্য ও চার্জ যাচাই করে নিরাপদ পেমেন্ট পেজে যান।',
   paySumEmployee: 'কর্মচারীর নাম',

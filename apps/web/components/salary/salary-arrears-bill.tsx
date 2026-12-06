@@ -209,7 +209,7 @@ export function MonthMath({ f, result, group }: { f: Fmt; result: SalaryArrearRe
             <tr
               key={line.no}
               className={`border-t border-border ${
-                line.tone === 'net' ? 'bg-indigo-50 font-bold' : line.tone === 'sum' ? 'bg-slate-50/60 font-semibold' : ''
+                line.tone === 'net' ? 'bg-slate-50 font-bold' : line.tone === 'sum' ? 'bg-slate-50/60 font-semibold' : ''
               }`}
             >
               <td className="w-8 px-3 py-1.5 align-top text-xs font-semibold text-muted">{num(line.no)}.</td>
@@ -358,7 +358,7 @@ export function ArrearMonthPicker({
         </div>
       </div>
       {open ? (
-        <div className="space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3">
+        <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
           <div className="flex flex-wrap items-end gap-3">
             <label className="space-y-1 text-sm">
               <span className="block font-medium text-slate-800">{t.arrDurationFrom}</span>
@@ -368,7 +368,7 @@ export function ArrearMonthPicker({
                 placeholder="dd/mm/yyyy"
                 value={fromDraft}
                 onChange={(e) => setFromDraft(e.target.value)}
-                className="flex h-10 w-[11.5rem] rounded-md border border-indigo-300 bg-white px-3 text-sm tabular-nums"
+                className="flex h-10 w-[11.5rem] rounded-md border border-slate-300 bg-white px-3 text-sm tabular-nums"
               />
             </label>
             <label className="space-y-1 text-sm">
@@ -379,7 +379,7 @@ export function ArrearMonthPicker({
                 placeholder="dd/mm/yyyy"
                 value={toDraft}
                 onChange={(e) => setToDraft(e.target.value)}
-                className="flex h-10 w-[11.5rem] rounded-md border border-indigo-300 bg-white px-3 text-sm tabular-nums"
+                className="flex h-10 w-[11.5rem] rounded-md border border-slate-300 bg-white px-3 text-sm tabular-nums"
               />
             </label>
             <Button type="button" size="sm" onClick={applyDuration}>
@@ -391,8 +391,8 @@ export function ArrearMonthPicker({
         </div>
       ) : null}
       {duration ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm">
-          <span className="font-medium text-indigo-950">{t.arrDurationActive(showDate(duration.from), showDate(duration.to))}</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+          <span className="font-medium text-[#0a2f5b]">{t.arrDurationActive(showDate(duration.from), showDate(duration.to))}</span>
           <Button type="button" variant="outline" size="sm" onClick={() => onDurationChange(null)}>
             {t.arrDurationClear}
           </Button>
@@ -409,8 +409,8 @@ export function ArrearMonthPicker({
               aria-pressed={on}
               className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
                 on
-                  ? 'border-indigo-600 bg-indigo-600 text-white'
-                  : 'border-border bg-white text-slate-700 hover:border-indigo-300 hover:bg-indigo-50'
+                  ? 'border-[#0a2f5b] bg-[#0a2f5b] text-white'
+                  : 'border-border bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
               }`}
             >
               {monthText(locale, key)}
@@ -504,7 +504,7 @@ export function ArrearMonthCountField({
           chosen.map((m) => (
             <span
               key={m}
-              className="rounded-full border border-indigo-600 bg-indigo-600 px-3 py-1 text-xs font-semibold text-white"
+              className="rounded-full border border-[#0a2f5b] bg-[#0a2f5b] px-3 py-1 text-xs font-semibold text-white"
             >
               {monthText(locale, m)}
             </span>
@@ -513,7 +513,7 @@ export function ArrearMonthCountField({
           <span className="text-sm font-medium text-slate-500">{t.arrMonthCountPlaceholder}</span>
         )}
         {duration ? (
-          <span className="basis-full text-xs font-medium text-indigo-900">
+          <span className="basis-full text-xs font-medium text-[#0a2f5b]">
             {t.arrDurationActive(showDate(duration.from), showDate(duration.to))}
           </span>
         ) : null}
@@ -623,60 +623,64 @@ export function SalaryArrearsBill({
   const payable = result ? result.total_net_arrear - stamp : 0;
   const actions = (withNotice: boolean) =>
     result ? (
-    <div className="space-y-2 print:hidden" data-pdf-exclude>
-      <div className="flex flex-wrap justify-center gap-3">
+    <div className="space-y-3 print:hidden" data-pdf-exclude>
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+        <div className="min-w-0 sm:max-w-xl">
+          {payment.paid ? (
+            <p className="text-sm font-medium text-emerald-800">{t.payPaidNote}</p>
+          ) : payment.price != null ? (
+            <p className="text-sm leading-relaxed text-slate-600">{t.payPriceNote(num(payment.price))}</p>
+          ) : (
+            <p className="text-sm font-medium text-slate-600">
+              {t.trFormDownload(String(salaryTrFormNo(salaryArrearTrGrade(result))))}
+            </p>
+          )}
+          {payment.price != null && payment.sandbox ? (
+            <p className="mt-1 text-xs font-semibold text-amber-700">{t.paySandbox}</p>
+          ) : null}
+        </div>
         <Button
           type="button"
           size="lg"
           onClick={onTrForm}
           disabled={!accessReady || downloading}
-          className="gap-2 bg-emerald-700 px-8 hover:bg-emerald-800"
+          className="h-11 shrink-0 gap-2 bg-[#0a2f5b] px-5 font-semibold hover:bg-[#1566b8] sm:min-w-[11rem]"
         >
           {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
           {downloading ? t.downloading : t.trFormDownload(String(salaryTrFormNo(salaryArrearTrGrade(result))))}
         </Button>
       </div>
-      {payment.paid ? (
-        <p className="text-center text-xs font-medium text-emerald-800">{t.payPaidNote}</p>
-      ) : payment.price != null ? (
-        <p className="mx-auto max-w-xl text-center text-xs text-slate-600">{t.payPriceNote(num(payment.price))}</p>
-      ) : null}
-      {payment.price != null && payment.sandbox ? (
-        <p className="text-center text-[11px] font-semibold text-amber-700">{t.paySandbox}</p>
-      ) : null}
       {withNotice ? notice : null}
     </div>
     ) : null;
 
   return (
-    <Card className="overflow-hidden border border-indigo-200 shadow-sm">
-      <div className="bg-indigo-700 px-4 py-2.5 text-white sm:px-5">
-        <div className="text-sm font-bold">{t.billTitle}</div>
+    <Card className="overflow-hidden border border-slate-200 shadow-sm">
+      <div className="border-b border-[#c5dff6] bg-[#eaf4fc] px-4 py-3 sm:px-5">
+        <div className="text-sm font-semibold tracking-tight text-[#0a2f5b] sm:text-base">{t.billTitle}</div>
       </div>
       <CardContent className="space-y-4 p-4 sm:p-5">
         {error ? <Alert variant="error">{error}</Alert> : null}
 
         {result ? (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-emerald-300 bg-emerald-50 px-4 py-3">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">{t.netArrearBill}</p>
-                <p className="font-mono text-2xl font-extrabold text-emerald-950">৳ {signed(payable)}</p>
-                <p className="text-xs text-emerald-900/80">{t.inWords(takaInWords(locale, payable))}</p>
-              </div>
+            <div className="rounded-xl border border-slate-200 bg-[#f4f9fd] px-4 py-4 sm:px-5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#1566b8]">{t.netArrearBill}</p>
+              <p className="mt-1 font-mono text-3xl font-bold tracking-tight text-[#0a2f5b]">৳ {signed(payable)}</p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500">{t.inWords(takaInWords(locale, payable))}</p>
             </div>
             {actions(true)}
 
-            <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm print:hidden">
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm print:hidden">
               <input
                 type="checkbox"
-                className="mt-0.5 h-4 w-4 shrink-0 accent-amber-700"
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[#0a2f5b]"
                 checked={deductStamp}
                 onChange={(e) => onDeductStampChange(e.target.checked)}
               />
               <span>
-                <span className="block font-semibold text-amber-950">{t.stampDeduct}</span>
-                <span className="block text-xs text-amber-900/80">{t.stampDeductHint}</span>
+                <span className="block font-semibold text-slate-800">{t.stampDeduct}</span>
+                <span className="block text-xs text-slate-500">{t.stampDeductHint}</span>
               </span>
             </label>
 
@@ -761,7 +765,7 @@ export function SalaryArrearsBill({
                     {[...new Set(result.rows.map((r) => r.month))].map((m) => (
                       <span
                         key={m}
-                        className="rounded-full border border-indigo-600 bg-indigo-600 px-2.5 py-0.5 text-xs font-semibold text-white"
+                        className="rounded-full border border-[#0a2f5b] bg-[#0a2f5b] px-2.5 py-0.5 text-xs font-semibold text-white"
                       >
                         {monthText(locale, m)}
                       </span>
@@ -832,8 +836,8 @@ export function SalaryArrearsBill({
                         <td className="px-3 py-2 text-right font-mono font-semibold text-rose-700">− {amt(d.amount)}</td>
                       </tr>
                     ))}
-                    <tr className="border-t-2 border-indigo-200 bg-indigo-50">
-                      <td className="px-3 py-2.5 font-bold text-indigo-950" colSpan={3}>
+                    <tr className="border-t-2 border-slate-200 bg-slate-50">
+                      <td className="px-3 py-2.5 font-bold text-[#0a2f5b]" colSpan={3}>
                         {t.arrTotalRow(num(result.rows.length), result.rows.length === 1)}
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono font-semibold">
@@ -851,7 +855,7 @@ export function SalaryArrearsBill({
                           − {amt(result.total_excess_hra)}
                         </td>
                       )}
-                      <td className="px-3 py-2.5 text-right font-mono text-lg font-bold text-indigo-900">
+                      <td className="px-3 py-2.5 text-right font-mono text-lg font-bold text-[#0a2f5b]">
                         {signed(result.total_net_arrear)}
                       </td>
                     </tr>
@@ -860,14 +864,14 @@ export function SalaryArrearsBill({
               </div>
             </section>
 
-            <div className="rounded-xl border border-indigo-300 bg-indigo-100/70 px-4 py-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-indigo-800">{t.arrMathTitle}</p>
-              <div className="mt-2 max-w-xl space-y-2 text-indigo-950">
+            <div className="rounded-xl border border-slate-300 bg-[#eaf4fc] px-4 py-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#0a2f5b]">{t.arrMathTitle}</p>
+              <div className="mt-2 max-w-xl space-y-2 text-[#0a2f5b]">
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className="font-semibold">{t.arrMathTotal}</p>
                     {result.total_hra_protection > 0 ? (
-                      <p className="text-xs text-indigo-900/80">
+                      <p className="text-xs text-slate-500">
                         {t.arrColDiff} ৳ {signed(result.total_basic_difference)} + {t.arrColHraProtection}{' '}
                         {tk(result.total_hra_protection)}
                       </p>
@@ -880,7 +884,7 @@ export function SalaryArrearsBill({
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className="font-semibold">{t.arrMathDeductions}</p>
-                    <p className="text-xs text-indigo-900/80">
+                    <p className="text-xs text-slate-500">
                       {t.arrColSpecial} {tk(result.total_special_allowance)} + {t.arrColHra} {tk(result.total_excess_hra)}
                       {oneTime.map((d) => ` + ${d.label} ${tk(d.amount)}`).join('')}
                     </p>
@@ -893,18 +897,18 @@ export function SalaryArrearsBill({
                     <p className="whitespace-nowrap font-mono font-semibold text-rose-700">− {tk(stamp)}</p>
                   </div>
                 ) : null}
-                <div className="flex items-center justify-between gap-4 border-t-2 border-indigo-300 pt-2">
+                <div className="flex items-center justify-between gap-4 border-t-2 border-slate-300 pt-2">
                   <p className="text-base font-bold">{t.arrMathNet}</p>
-                  <p className="whitespace-nowrap font-mono text-lg font-bold text-indigo-900">
+                  <p className="whitespace-nowrap font-mono text-lg font-bold text-[#0a2f5b]">
                     ৳ {signed(payable)}
                   </p>
                 </div>
               </div>
-              <p className="mt-2 text-sm font-semibold text-indigo-900">
+              <p className="mt-2 text-sm font-semibold text-[#0a2f5b]">
                 {t.inWords(takaInWords(locale, payable))}
               </p>
               {result.total_net_arrear < 0 ? (
-                <p className="text-[11px] text-indigo-900/80">{t.arrNegative}</p>
+                <p className="text-[11px] text-slate-500">{t.arrNegative}</p>
               ) : null}
             </div>
 

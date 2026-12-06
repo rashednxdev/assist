@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { BrandMark } from '@/components/brand/brand-mark';
 import { logoutRequest, fetchMe, getAccessToken, clearAccessToken, SET_PASSWORD_PATH, type MeUser } from '@/lib/auth';
-import { adminNavGroupsFor, isPlatformAdmin, learningModuleAccess } from '@/lib/capabilities';
+import { adminNavGroupsFor, isPlatformAdmin, isSuperAdmin, learningModuleAccess } from '@/lib/capabilities';
 import { LEARNING_HOME, canHostLive, isLearningModulePath } from '@/lib/learning-access';
 import {
   hostLiveNavItem,
@@ -66,7 +66,7 @@ function SideLink({
 function primaryNavFor(me: MeUser | null): NavItem[] {
   if (!me) return [...learningPrimaryNav];
   const base = canHostLive(me) ? [...learningPrimaryNav, hostLiveNavItem] : [...learningPrimaryNav];
-  if (!isPlatformAdmin(me) || base.some((item) => item.href === salaryBillAccessNavItem.href)) return base;
+  if (!isSuperAdmin(me) || base.some((item) => item.href === salaryBillAccessNavItem.href)) return base;
   const settingsAt = base.findIndex((item) => item.href === '/settings/profile');
   const at = settingsAt >= 0 ? settingsAt : base.length;
   return [...base.slice(0, at), salaryBillAccessNavItem, ...base.slice(at)];

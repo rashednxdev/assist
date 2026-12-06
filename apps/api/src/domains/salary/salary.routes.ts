@@ -2,6 +2,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { authenticate } from '../../middleware/auth.js';
 import { requireAdmin } from '../../middleware/requireAdmin.js';
+import { requireSuperAdmin } from '../../middleware/requireSuperAdmin.js';
 import { asyncHandler } from '../../shared/asyncHandler.js';
 import {
   adminRenameStaffOfficeHandler,
@@ -115,7 +116,7 @@ salaryRouter.get('/help/guide', authenticate, asyncHandler(getSalaryCalcGuideHan
 salaryRouter.get('/help/tr-notice', authenticate, asyncHandler(getSalaryTrNoticeHandler));
 salaryRouter.post('/help/questions', authenticate, askLimit, asyncHandler(askSalaryQuestionHandler));
 
-salaryRouter.get('/admin/stats', authenticate, requireAdmin, asyncHandler(getSalaryStatsHandler));
+salaryRouter.get('/admin/stats', authenticate, requireSuperAdmin, asyncHandler(getSalaryStatsHandler));
 
 salaryRouter.get('/office', authenticate, asyncHandler(getMySalaryOfficeHandler));
 salaryRouter.get('/office/settings', authenticate, asyncHandler(getSalaryOfficeSettingsHandler));
@@ -140,47 +141,47 @@ salaryRouter.delete('/staff/offices/:officeId', authenticate, publicLimit, async
 salaryRouter.put('/staff/:staffId', authenticate, publicLimit, asyncHandler(updateMyStaffHandler));
 salaryRouter.delete('/staff/:staffId', authenticate, publicLimit, asyncHandler(deleteMyStaffHandler));
 
-salaryRouter.get('/admin/access', authenticate, requireAdmin, asyncHandler(listBillAccessHandler));
-salaryRouter.get('/admin/access-stats', authenticate, requireAdmin, asyncHandler(getBillAccessStatsHandler));
-salaryRouter.get('/admin/print-report', authenticate, requireAdmin, asyncHandler(adminPrintReportHandler));
-salaryRouter.get('/admin/print-report/day', authenticate, requireAdmin, asyncHandler(adminPrintDayHandler));
-salaryRouter.get('/admin/print-report/users', authenticate, requireAdmin, asyncHandler(adminUserPrintReportHandler));
-salaryRouter.put('/admin/access/:userId', authenticate, requireAdmin, asyncHandler(updateBillAccessHandler));
-salaryRouter.put('/admin/access/:userId/note', authenticate, requireAdmin, asyncHandler(updateBillAccessNoteHandler));
-salaryRouter.post('/admin/access/:userId/payment', authenticate, requireAdmin, asyncHandler(recordSalaryPaymentHandler));
-salaryRouter.put('/admin/access/:userId/billing', authenticate, requireAdmin, asyncHandler(updateSalaryBillingHandler));
-salaryRouter.post('/admin/access/:userId/reject', authenticate, requireAdmin, asyncHandler(rejectBillRequestHandler));
-salaryRouter.get('/admin/access/:userId/usage', authenticate, requireAdmin, asyncHandler(listBillUsageHandler));
-salaryRouter.get('/admin/contacts', authenticate, requireAdmin, asyncHandler(getSalaryContactsHandler));
-salaryRouter.put('/admin/contacts', authenticate, requireAdmin, asyncHandler(updateSalaryContactsHandler));
-salaryRouter.get('/admin/bulk-size', authenticate, requireAdmin, asyncHandler(getSalaryBulkSizeHandler));
-salaryRouter.put('/admin/bulk-size', authenticate, requireAdmin, asyncHandler(updateSalaryBulkSizeHandler));
-salaryRouter.get('/admin/pay-prices', authenticate, requireAdmin, asyncHandler(getSalaryPayPricesHandler));
-salaryRouter.put('/admin/pay-prices', authenticate, requireAdmin, asyncHandler(updateSalaryPayPricesHandler));
-salaryRouter.get('/admin/pay-confirm', authenticate, requireAdmin, asyncHandler(getSalaryPayConfirmHandler));
-salaryRouter.put('/admin/pay-confirm', authenticate, requireAdmin, asyncHandler(updateSalaryPayConfirmHandler));
-salaryRouter.put('/admin/office-settings', authenticate, requireAdmin, asyncHandler(updateSalaryOfficeSettingsHandler));
-salaryRouter.get('/admin/free-tr-form', authenticate, requireAdmin, asyncHandler(getSalaryFreeTrFormHandler));
-salaryRouter.put('/admin/free-tr-form', authenticate, requireAdmin, asyncHandler(updateSalaryFreeTrFormHandler));
-salaryRouter.get('/admin/free-calcs', authenticate, requireAdmin, asyncHandler(getSalaryFreeCalcsHandler));
-salaryRouter.put('/admin/free-calcs', authenticate, requireAdmin, asyncHandler(updateSalaryFreeCalcsHandler));
-salaryRouter.put('/admin/staff-offices/:officeId', authenticate, requireAdmin, asyncHandler(adminRenameStaffOfficeHandler));
-salaryRouter.get('/admin/offices', authenticate, requireAdmin, asyncHandler(listSalaryUserOfficesHandler));
-salaryRouter.put('/admin/offices/:userId', authenticate, requireAdmin, asyncHandler(adminUpdateOtherOfficeHandler));
+salaryRouter.get('/admin/access', authenticate, requireSuperAdmin, asyncHandler(listBillAccessHandler));
+salaryRouter.get('/admin/access-stats', authenticate, requireSuperAdmin, asyncHandler(getBillAccessStatsHandler));
+salaryRouter.get('/admin/print-report', authenticate, requireSuperAdmin, asyncHandler(adminPrintReportHandler));
+salaryRouter.get('/admin/print-report/day', authenticate, requireSuperAdmin, asyncHandler(adminPrintDayHandler));
+salaryRouter.get('/admin/print-report/users', authenticate, requireSuperAdmin, asyncHandler(adminUserPrintReportHandler));
+salaryRouter.put('/admin/access/:userId', authenticate, requireSuperAdmin, asyncHandler(updateBillAccessHandler));
+salaryRouter.put('/admin/access/:userId/note', authenticate, requireSuperAdmin, asyncHandler(updateBillAccessNoteHandler));
+salaryRouter.post('/admin/access/:userId/payment', authenticate, requireSuperAdmin, asyncHandler(recordSalaryPaymentHandler));
+salaryRouter.put('/admin/access/:userId/billing', authenticate, requireSuperAdmin, asyncHandler(updateSalaryBillingHandler));
+salaryRouter.post('/admin/access/:userId/reject', authenticate, requireSuperAdmin, asyncHandler(rejectBillRequestHandler));
+salaryRouter.get('/admin/access/:userId/usage', authenticate, requireSuperAdmin, asyncHandler(listBillUsageHandler));
+salaryRouter.get('/admin/contacts', authenticate, requireSuperAdmin, asyncHandler(getSalaryContactsHandler));
+salaryRouter.put('/admin/contacts', authenticate, requireSuperAdmin, asyncHandler(updateSalaryContactsHandler));
+salaryRouter.get('/admin/bulk-size', authenticate, requireSuperAdmin, asyncHandler(getSalaryBulkSizeHandler));
+salaryRouter.put('/admin/bulk-size', authenticate, requireSuperAdmin, asyncHandler(updateSalaryBulkSizeHandler));
+salaryRouter.get('/admin/pay-prices', authenticate, requireSuperAdmin, asyncHandler(getSalaryPayPricesHandler));
+salaryRouter.put('/admin/pay-prices', authenticate, requireSuperAdmin, asyncHandler(updateSalaryPayPricesHandler));
+salaryRouter.get('/admin/pay-confirm', authenticate, requireSuperAdmin, asyncHandler(getSalaryPayConfirmHandler));
+salaryRouter.put('/admin/pay-confirm', authenticate, requireSuperAdmin, asyncHandler(updateSalaryPayConfirmHandler));
+salaryRouter.put('/admin/office-settings', authenticate, requireSuperAdmin, asyncHandler(updateSalaryOfficeSettingsHandler));
+salaryRouter.get('/admin/free-tr-form', authenticate, requireSuperAdmin, asyncHandler(getSalaryFreeTrFormHandler));
+salaryRouter.put('/admin/free-tr-form', authenticate, requireSuperAdmin, asyncHandler(updateSalaryFreeTrFormHandler));
+salaryRouter.get('/admin/free-calcs', authenticate, requireSuperAdmin, asyncHandler(getSalaryFreeCalcsHandler));
+salaryRouter.put('/admin/free-calcs', authenticate, requireSuperAdmin, asyncHandler(updateSalaryFreeCalcsHandler));
+salaryRouter.put('/admin/staff-offices/:officeId', authenticate, requireSuperAdmin, asyncHandler(adminRenameStaffOfficeHandler));
+salaryRouter.get('/admin/offices', authenticate, requireSuperAdmin, asyncHandler(listSalaryUserOfficesHandler));
+salaryRouter.put('/admin/offices/:userId', authenticate, requireSuperAdmin, asyncHandler(adminUpdateOtherOfficeHandler));
 salaryRouter.put(
   '/admin/offices/:userId/office-name-editable',
   authenticate,
-  requireAdmin,
+  requireSuperAdmin,
   asyncHandler(adminSetOfficeNameEditableHandler),
 );
-salaryRouter.put('/admin/offices/:userId/office-admin', authenticate, requireAdmin, asyncHandler(adminSetOfficeAdminHandler));
+salaryRouter.put('/admin/offices/:userId/office-admin', authenticate, requireSuperAdmin, asyncHandler(adminSetOfficeAdminHandler));
 salaryRouter.put(
   '/admin/offices/:userId/accounting-office',
   authenticate,
-  requireAdmin,
+  requireSuperAdmin,
   asyncHandler(adminSetAccountingOfficeHandler),
 );
-salaryRouter.delete('/admin/offices/:userId', authenticate, requireAdmin, asyncHandler(adminResetSalaryOfficeHandler));
+salaryRouter.delete('/admin/offices/:userId', authenticate, requireSuperAdmin, asyncHandler(adminResetSalaryOfficeHandler));
 
 salaryRouter.get('/admin/help/guide', authenticate, requireAdmin, asyncHandler(getSalaryCalcGuideHandler));
 salaryRouter.put('/admin/help/guide', authenticate, requireAdmin, asyncHandler(adminUpdateSalaryCalcGuideHandler));

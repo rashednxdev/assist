@@ -1,8 +1,12 @@
 import { isLearningPrivilegeModule } from '@ibas/shared-constants';
 import type { MeUser } from './auth-api';
 
+export function isSuperAdminUser(user: Pick<MeUser, 'is_super_admin' | 'user_type'> | null | undefined): boolean {
+  return !!user && (user.is_super_admin || user.user_type === 'system_admin');
+}
+
 export function isPlatformAdminUser(user: Pick<MeUser, 'is_super_admin' | 'user_type'> | null | undefined): boolean {
-  return !!user && (user.is_super_admin || user.user_type === 'system_admin' || user.user_type === 'admin');
+  return !!user && (isSuperAdminUser(user) || user.user_type === 'admin');
 }
 
 /** Read access to any of the given platform modules (e.g. WORKFLOW, CIRCULARS); admins always pass. */

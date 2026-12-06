@@ -14,6 +14,8 @@ export interface AppNavItem {
   match: string[];
   moduleCode?: LearningModuleCode;
   adminOnly?: boolean;
+  /** Super / system admin only (excludes regular `admin`). */
+  superAdminOnly?: boolean;
   usersManageOnly?: boolean;
   section: 'primary' | 'tools' | 'account' | 'admin';
 }
@@ -142,7 +144,7 @@ export const APP_ADMIN_NAV: AppNavItem[] = [
     href: '/(app)/salary-access',
     icon: 'card-outline',
     match: ['/salary-access'],
-    adminOnly: true,
+    superAdminOnly: true,
     section: 'admin',
   },
   {

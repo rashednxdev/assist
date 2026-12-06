@@ -1,11 +1,15 @@
 'use client';
 
+import { useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { BarChart3, Building2, Calculator, ClipboardCheck, Settings } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { isSuperAdmin } from '@/lib/capabilities';
+import { useCachedSession } from '@/lib/use-cached-session';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const tabs = [
   { href: '/admin/salary-access', label: 'Request approval', icon: ClipboardCheck },
@@ -16,6 +20,23 @@ const tabs = [
 
 export default function SalaryAccessLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { ready, me } = useCachedSession();
+  const allowed = isSuperAdmin(me);
+
+  useEffect(() => {
+    if (ready && me && !allowed) router.replace('/home');
+  }, [ready, me, allowed, router]);
+
+  if (!ready || !allowed) {
+    return (
+      <div className="mx-auto max-w-4xl space-y-4 p-6">
+        <Skeleton className="h-8 w-64" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-2/3" />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">

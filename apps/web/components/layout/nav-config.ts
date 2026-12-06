@@ -33,6 +33,8 @@ export interface NavItem {
   requireCreate?: boolean;
   requireWorkflowRole?: boolean;
   requirePlatformAdmin?: boolean;
+  /** Super / system admin only (excludes regular `admin`). */
+  requireSuperAdmin?: boolean;
   anyModuleCodes?: string[];
 }
 
@@ -42,12 +44,12 @@ export interface NavGroup {
   adminOnly?: boolean;
 }
 
-/** Top-bar link for platform admins, same level as Home. */
+/** Top-bar link for super admins, same level as Home. */
 export const salaryBillAccessNavItem: NavItem = {
   href: '/admin/salary-access',
   label: 'Salary bill access',
   icon: Wallet,
-  requirePlatformAdmin: true,
+  requireSuperAdmin: true,
 };
 
 /**
@@ -141,7 +143,7 @@ export const navGroups: NavGroup[] = [
         moduleCode: 'SETUP',
         requireCreate: true,
       },
-      { href: '/admin/salary-access', label: 'Salary bill access', icon: Wallet, requirePlatformAdmin: true },
+      { href: '/admin/salary-access', label: 'Salary bill access', icon: Wallet, requireSuperAdmin: true },
       { href: '/admin/salary-help', label: 'Salary help', icon: HelpCircle, requirePlatformAdmin: true },
     ],
   },

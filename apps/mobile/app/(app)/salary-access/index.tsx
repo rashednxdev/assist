@@ -7,7 +7,7 @@ import { BookEmpty, BookError, BookLoading } from '@/components/books/BookStates
 import { useAuth } from '@/lib/auth-context';
 import { apiFetch } from '@/lib/api';
 import { openWhatsAppToNumber } from '@/lib/contact';
-import { isPlatformAdminUser } from '@/lib/module-access';
+import { isSuperAdminUser } from '@/lib/module-access';
 import { fetchAdminUsers, type AdminUserRow } from '@/lib/users-api';
 import { colors, spacing } from '@/theme';
 
@@ -249,7 +249,7 @@ export default function SalaryBillAccessScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      if (!isPlatformAdminUser(user)) return;
+      if (!isSuperAdminUser(user)) return;
       setLoading(true);
       void load(filter, applied);
     }, [user, filter, applied, load]),
@@ -285,8 +285,8 @@ export default function SalaryBillAccessScreen() {
     }
   }
 
-  if (!isPlatformAdminUser(user)) {
-    return <BookEmpty title="Admin only" subtitle="Salary bill access is available to admins on this device." />;
+  if (!isSuperAdminUser(user)) {
+    return <BookEmpty title="Super admin only" subtitle="Salary bill access is available to super admins only." />;
   }
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

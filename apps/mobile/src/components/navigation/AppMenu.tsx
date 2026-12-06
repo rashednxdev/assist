@@ -36,7 +36,7 @@ import {
 import { APP_UPDATE_URL, APP_VERSION_LABEL } from '@/lib/app-version';
 import { EXAM_MODULES, type GatedModule } from '@/lib/home-modules';
 import { hasLearningModule } from '@/lib/api';
-import { isPlatformAdminUser } from '@/lib/module-access';
+import { isPlatformAdminUser, isSuperAdminUser } from '@/lib/module-access';
 import { canManageUsers } from '@/lib/users-api';
 import { colors, spacing } from '@/theme';
 
@@ -137,6 +137,7 @@ function AppMenuDrawer({
   const adminItems = useMemo(() => {
     const grants = user?.module_access ?? [];
     return APP_ADMIN_NAV.filter((item) => {
+      if (item.superAdminOnly && !isSuperAdminUser(user)) return false;
       if (item.adminOnly && !isPlatformAdminUser(user)) return false;
       if (item.usersManageOnly && !canManageUsers(user) && !isPlatformAdminUser(user)) return false;
       // Question Update: same as before — only for QUESTION_EDIT grant or platform admin.

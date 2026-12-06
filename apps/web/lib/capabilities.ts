@@ -145,6 +145,8 @@ export function canSeeNavItem(
 
   if (item.requireWorkflowRole && !hasActiveWorkflowRole(user)) return false;
 
+  if (item.requireSuperAdmin && !isSuperAdmin(user)) return false;
+
   if (item.requirePlatformAdmin && !isPlatformAdmin(user)) return false;
 
   if (item.anyModuleCodes) {

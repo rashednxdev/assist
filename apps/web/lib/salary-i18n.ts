@@ -277,6 +277,7 @@ const salaryEn = {
   billBuyUnitRate: 'Rate for this purchase',
   billBuyNoRange: 'No bill price is configured. Ask the admin to set range & value pricing.',
   billBuyBtn: 'Buy bill downloads',
+  billRangeBtn: 'Range & value',
   billPaySuccess: (n: string) => `Payment received. ${n} bill downloads were added — you can download now.`,
   payDownloadPdf: 'Download PDF',
   payPriceNote: (price: string) =>
@@ -897,6 +898,7 @@ const salaryBn: SalaryCopy = {
   billBuyUnitRate: 'এই ক্রয়ের রেট',
   billBuyNoRange: 'বিল মূল্য নির্ধারিত নেই। অ্যাডমিনকে রেঞ্জ ও ভ্যালু প্রাইসিং সেট করতে বলুন।',
   billBuyBtn: 'বিল ডাউনলোড কিনুন',
+  billRangeBtn: 'রেঞ্জ ও ভ্যালু',
   billPaySuccess: (n) => `পেমেন্ট সম্পন্ন হয়েছে। ${n}টি বিল ডাউনলোড যোগ হয়েছে — এখন ডাউনলোড করতে পারবেন।`,
   payDownloadPdf: 'পিডিএফ ডাউনলোড',
   payPriceNote: (price) =>

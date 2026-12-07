@@ -14,6 +14,9 @@ export interface ISalaryCalcUsage extends Document {
   /** Staff bill employee places bought through SSLCommerz, and how many employees used them. */
   staff_slots: number;
   staff_slots_used: number;
+  /** General arrear / T.R. Form download credits bought online, and how many were used. */
+  bill_slots: number;
+  bill_slots_used: number;
   updated_at: Date;
 }
 
@@ -27,6 +30,8 @@ const schema = new Schema<ISalaryCalcUsage>(
     free_tr_count: { type: Number, default: 0, min: 0 },
     staff_slots: { type: Number, default: 0, min: 0 },
     staff_slots_used: { type: Number, default: 0, min: 0 },
+    bill_slots: { type: Number, default: 0, min: 0 },
+    bill_slots_used: { type: Number, default: 0, min: 0 },
     updated_at: { type: Date, default: Date.now },
   },
   { timestamps: false },

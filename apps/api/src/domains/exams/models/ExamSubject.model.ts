@@ -10,6 +10,8 @@ export interface IExamSubject extends Document {
   pass_marks: number;
   pass_marks_bn?: string;
   is_active: boolean;
+  /** Visible to learners under Exam Prep when true. New subjects start as draft. */
+  is_published: boolean;
 }
 
 const schema = new Schema<IExamSubject>(
@@ -23,11 +25,12 @@ const schema = new Schema<IExamSubject>(
     pass_marks: { type: Number, required: true },
     pass_marks_bn: { type: String },
     is_active: { type: Boolean, default: true },
+    is_published: { type: Boolean, default: true },
   },
   { timestamps: false },
 );
 
-schema.index({ exam_part_id: 1, is_active: 1 });
+schema.index({ exam_part_id: 1, is_active: 1, is_published: 1 });
 schema.index({ exam_type_id: 1 });
 schema.index(
   { exam_part_id: 1, exam_type_id: 1, name: 1 },

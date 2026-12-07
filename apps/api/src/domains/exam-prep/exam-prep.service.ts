@@ -41,7 +41,10 @@ export async function loadExamPrepParts(): Promise<PartRow[]> {
   const [exams, parts, subjects] = await Promise.all([
     ExamName.find({ is_active: true }).select('name short_name created_at').lean(),
     ExamPart.find({ is_active: true }).select('exam_name_id name name_bn part_number').lean(),
-    ExamSubject.find({ is_active: true }).select('exam_part_id name name_bn').sort({ name: 1 }).lean(),
+    ExamSubject.find({ is_active: true, is_published: { $ne: false } })
+      .select('exam_part_id name name_bn')
+      .sort({ name: 1 })
+      .lean(),
   ]);
   const examById = new Map(exams.map((e) => [String(e._id), e]));
   const examOrder = new Map(

@@ -2,10 +2,18 @@ import { z } from 'zod';
 import { SALARY_PRINT_KINDS } from './salary-access.js';
 
 /** What a gateway payment was for. Packages map by kind: exam_prep → EXAM_PREP, basic → COURSE, live → LIVE_CLASS. */
-export const PAYMENT_SERVICE_TYPES = ['ARREAR_BILL', 'STAFF_ARREAR_BILL', 'COURSE', 'EXAM_PREP', 'LIVE_CLASS'] as const;
+export const PAYMENT_SERVICE_TYPES = [
+  'ARREAR_BILL',
+  'ARREAR_BILL_PACK',
+  'STAFF_ARREAR_BILL',
+  'COURSE',
+  'EXAM_PREP',
+  'LIVE_CLASS',
+] as const;
 export type PaymentServiceType = (typeof PAYMENT_SERVICE_TYPES)[number];
 export const PAYMENT_SERVICE_LABELS: Record<PaymentServiceType, string> = {
   ARREAR_BILL: 'Arrear Bill PDF',
+  ARREAR_BILL_PACK: 'Arrear Bill download pack',
   STAFF_ARREAR_BILL: 'Staff Arrear Bill employees',
   COURSE: 'Course (Basic module)',
   EXAM_PREP: 'Exam Prep',
@@ -72,6 +80,13 @@ export const sslcommerzInitSchema = z.discriminatedUnion('purpose', [
     purpose: z.literal('salary_staff'),
     /** Staff bill employee places to buy; priced by the admin's ranges. */
     employees: z.number().int().min(1, 'Buy at least 1 employee').max(1000),
+    return_path: returnPathSchema,
+    client: clientSchema,
+  }),
+  z.object({
+    purpose: z.literal('salary_bill_pack'),
+    /** General arrear / T.R. Form download credits; priced by bill_price_ranges. */
+    bills: z.number().int().min(1, 'Buy at least 1 bill').max(1000),
     return_path: returnPathSchema,
     client: clientSchema,
   }),
@@ -144,6 +159,8 @@ export interface PaymentTransactionRecord {
   salary_bill: SalaryBillPaymentDto | null;
   /** Staff bill employee places bought by a STAFF_ARREAR_BILL payment. */
   staff_employees: number | null;
+  /** General arrear download credits bought by an ARREAR_BILL_PACK payment. */
+  bill_credits: number | null;
   /** Package order ids paid by this transaction. */
   order_ids: string[];
   user?: PaymentTransactionUser;

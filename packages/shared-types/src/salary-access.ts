@@ -388,8 +388,20 @@ export const SALARY_DEFAULT_STAFF_PRICE_RANGES: readonly SalaryStaffPriceRange[]
   { from: 51, to: 300, rate: 10 },
 ];
 
+/** General arrear / T.R. Form download credits — same range shape as staff (bills instead of employees). */
+export type SalaryBillPriceRange = SalaryStaffPriceRange;
+
+export const SALARY_DEFAULT_BILL_PRICE_RANGES: readonly SalaryBillPriceRange[] = [
+  { from: 1, to: 10, rate: 20 },
+  { from: 11, to: 50, rate: 15 },
+  { from: 51, to: 300, rate: 10 },
+];
+
 /** Adding a staff employee needs a paid employee place; the user buys places through SSLCommerz. */
 export const SALARY_STAFF_PAYMENT_CODE = 'SALARY_STAFF_PAYMENT_REQUIRED';
+
+/** Downloading a general arrear bill needs a prepaid bill credit or admin-approved quota. */
+export const SALARY_BILL_PAYMENT_CODE = 'SALARY_BILL_PAYMENT_REQUIRED';
 
 /**
  * Taka per employee for a pack of `employees`. Matching range wins; otherwise the nearest
@@ -414,13 +426,44 @@ export function salaryStaffPackPrice(ranges: readonly SalaryStaffPriceRange[], e
   return rate == null ? null : employees * rate;
 }
 
+/** Taka per bill for a pack of `bills` (same tier rules as staff). */
+export function salaryBillUnitRate(ranges: readonly SalaryBillPriceRange[], bills: number): number | null {
+  return salaryStaffUnitRate(ranges, bills);
+}
+
+/** Total Taka for buying `bills` general-arrear download credits. */
+export function salaryBillPackPrice(ranges: readonly SalaryBillPriceRange[], bills: number): number | null {
+  return salaryStaffPackPrice(ranges, bills);
+}
+
 const staffPriceRangeSchema = z.object({
   from: z.number().int().min(1, 'Ranges start at 1 employee'),
   to: z.number().int().min(1).max(1000, 'Ranges end at 1000 employees'),
   rate: z.number().int().min(1, 'Price per employee must be at least ৳1').max(100_000, 'Price is too large'),
 });
 
-/** Online prices: one arrear bill / T.R. Form PDF, and staff bill employees by range. */
+function refinePriceRanges(
+  ranges: Array<{ from: number; to: number; rate: number }>,
+  path: 'staff_price_ranges' | 'bill_price_ranges',
+  ctx: z.RefinementCtx,
+) {
+  const sorted = [...ranges].sort((a, b) => a.from - b.from);
+  sorted.forEach((r, i) => {
+    if (r.to < r.from) {
+      ctx.addIssue({ code: 'custom', path: [path, i], message: `Range ${r.from}–${r.to} ends before it starts` });
+    }
+    const prev = sorted[i - 1];
+    if (prev && r.from <= prev.to) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [path, i],
+        message: `Ranges ${prev.from}–${prev.to} and ${r.from}–${r.to} overlap`,
+      });
+    }
+  });
+}
+
+/** Online prices: PDF fallback, staff employees by range, and general arrear bills by range. */
 export const updateSalaryPayPricesSchema = z
   .object({
     pdf_price: z
@@ -429,28 +472,18 @@ export const updateSalaryPayPricesSchema = z
       .min(SALARY_MIN_PDF_PRICE, `Price per PDF must be at least ৳${SALARY_MIN_PDF_PRICE}`)
       .max(100_000, 'Price is too large'),
     staff_price_ranges: z.array(staffPriceRangeSchema).min(1, 'Add at least one range').max(20),
+    bill_price_ranges: z.array(staffPriceRangeSchema).min(1, 'Add at least one range').max(20),
   })
   .superRefine((v, ctx) => {
-    const sorted = [...v.staff_price_ranges].sort((a, b) => a.from - b.from);
-    sorted.forEach((r, i) => {
-      if (r.to < r.from) {
-        ctx.addIssue({ code: 'custom', path: ['staff_price_ranges', i], message: `Range ${r.from}–${r.to} ends before it starts` });
-      }
-      const prev = sorted[i - 1];
-      if (prev && r.from <= prev.to) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['staff_price_ranges', i],
-          message: `Ranges ${prev.from}–${prev.to} and ${r.from}–${r.to} overlap`,
-        });
-      }
-    });
+    refinePriceRanges(v.staff_price_ranges, 'staff_price_ranges', ctx);
+    refinePriceRanges(v.bill_price_ranges, 'bill_price_ranges', ctx);
   });
 export type UpdateSalaryPayPricesDto = z.infer<typeof updateSalaryPayPricesSchema>;
 
 export interface SalaryPayPricesRecord {
   pdf_price: number;
   staff_price_ranges: SalaryStaffPriceRange[];
+  bill_price_ranges: SalaryBillPriceRange[];
   updated_at: string | null;
 }
 
@@ -721,6 +754,9 @@ export interface SalaryBillAccessRecord {
   bulk_size: number;
   /** Taka for one download paid online (SSLCommerz) when no approved bill is left. */
   pdf_price: number;
+  /** Prepaid general-arrear download credits not used yet. */
+  bill_slots_left: number;
+  bill_price_ranges: SalaryBillPriceRange[];
   /** Paid staff bill employee places not used yet. */
   staff_slots_left: number;
   staff_price_ranges: SalaryStaffPriceRange[];

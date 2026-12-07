@@ -276,18 +276,25 @@ export function SalaryBillAccessPanel({
         </div>
         <div className="px-2 py-3 text-center sm:px-3">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{t.accessColRemaining}</p>
-          <p className={`mt-1 text-xl font-bold tabular-nums ${access.remaining > 0 ? 'text-emerald-700' : 'text-slate-800'}`}>
-            {num(access.remaining)}
+          <p
+            className={`mt-1 text-xl font-bold tabular-nums ${
+              access.remaining > 0 || access.bill_slots_left > 0 ? 'text-emerald-700' : 'text-slate-800'
+            }`}
+          >
+            {num(access.remaining + access.bill_slots_left)}
           </p>
         </div>
       </div>
 
+      {access.bill_slots_left > 0 ? (
+        <p className="text-xs font-medium text-emerald-800">{t.billSlotsLeft(num(access.bill_slots_left))}</p>
+      ) : null}
+
       {pending ? (
         <p className="text-xs font-medium text-amber-800">{t.accessWaiting}</p>
-      ) : access.remaining <= 0 ? (
+      ) : access.remaining <= 0 && access.bill_slots_left <= 0 ? (
         <p className="text-xs leading-relaxed text-slate-500">
           {access.bill_limit > 0 ? t.accessUsedUp(num(access.bill_limit)) : t.accessNone}
-          {access.free_tr_form !== 'available' ? ` ${t.accessPayHint(num(access.pdf_price))}` : ''}
         </p>
       ) : null}
     </SectionFrame>

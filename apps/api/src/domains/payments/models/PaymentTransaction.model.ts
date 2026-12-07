@@ -41,6 +41,8 @@ export interface IPaymentTransaction extends Document {
   order_ids: Types.ObjectId[];
   salary_bill: SalaryBillPaymentDto | null;
   staff_employees: number | null;
+  /** General arrear download credits bought by ARREAR_BILL_PACK. */
+  bill_credits: number | null;
   /** First download of the paid salary bill. */
   consumed_at: Date | null;
   validated_at: Date | null;
@@ -84,6 +86,7 @@ const schema = new Schema<IPaymentTransaction>(
     order_ids: { type: [{ type: Schema.Types.ObjectId, ref: 'PaymentOrder' }], default: [] },
     salary_bill: { type: Schema.Types.Mixed, default: null },
     staff_employees: { type: Number, default: null, min: 1 },
+    bill_credits: { type: Number, default: null, min: 1 },
     consumed_at: { type: Date, default: null },
     validated_at: { type: Date, default: null },
     fulfilled_at: { type: Date, default: null },

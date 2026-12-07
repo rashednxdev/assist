@@ -139,6 +139,8 @@ function serializeExamSubject(s: InstanceType<typeof ExamSubject>, typeName?: st
     pass_marks: s.pass_marks,
     pass_marks_bn: s.pass_marks_bn,
     is_active: s.is_active,
+    // Missing field on legacy rows counts as published.
+    is_published: s.is_published !== false,
   };
 }
 
@@ -581,7 +583,7 @@ export async function createExamSubject(dto: CreateExamSubjectDto) {
     throw badRequest('Exam part and type must belong to the same exam');
   }
   await assertSubjectSlotUnique(dto.exam_part_id, dto.exam_type_id, dto.name);
-  const s = await ExamSubject.create({ ...dto, is_active: true });
+  const s = await ExamSubject.create({ ...dto, is_active: true, is_published: false });
   return serializeExamSubject(s, type.name);
 }
 
@@ -592,11 +594,31 @@ export async function updateExamSubject(id: string, dto: UpdateExamSubjectDto) {
     const type = await ExamType.findById(dto.exam_type_id);
     if (!type) throw notFound('Exam type not found');
   }
-  Object.assign(s, dto);
+  // Publish / unpublish go through dedicated helpers so PATCH cannot flip visibility by accident.
+  const { is_published: _ignored, ...rest } = dto as UpdateExamSubjectDto & { is_published?: boolean };
+  Object.assign(s, rest);
   const partId = dto.exam_part_id ?? s.exam_part_id;
   const typeId = dto.exam_type_id ?? s.exam_type_id;
   const name = dto.name ?? s.name;
   await assertSubjectSlotUnique(partId, typeId, name, s._id);
+  await s.save();
+  const type = await ExamType.findById(s.exam_type_id);
+  return serializeExamSubject(s, type?.name);
+}
+
+export async function publishExamSubject(id: string) {
+  const s = await ExamSubject.findById(id);
+  if (!s || !s.is_active) throw notFound('Exam subject not found');
+  s.is_published = true;
+  await s.save();
+  const type = await ExamType.findById(s.exam_type_id);
+  return serializeExamSubject(s, type?.name);
+}
+
+export async function unpublishExamSubject(id: string) {
+  const s = await ExamSubject.findById(id);
+  if (!s || !s.is_active) throw notFound('Exam subject not found');
+  s.is_published = false;
   await s.save();
   const type = await ExamType.findById(s.exam_type_id);
   return serializeExamSubject(s, type?.name);

@@ -7,7 +7,9 @@ import {
   SALARY_DEFAULT_PAY_CONFIRM_BN,
   SALARY_DEFAULT_PAY_CONFIRM_EN,
   SALARY_DEFAULT_PDF_PRICE,
+  SALARY_DEFAULT_BILL_PRICE_RANGES,
   SALARY_DEFAULT_STAFF_PRICE_RANGES,
+  SALARY_BILL_PAYMENT_CODE,
   SALARY_STAFF_PAYMENT_CODE,
   SALARY_FREE_ARREARS_CALCS,
   SALARY_PRINT_REPORT_MAX_DAYS,
@@ -155,11 +157,15 @@ export async function updateSalaryBulkSize(dto: UpdateSalaryBulkSizeDto, updated
 }
 
 export async function getSalaryPayPrices(): Promise<SalaryPayPricesRecord> {
-  const doc = await SalarySettings.findOne({ key: SETTINGS_KEY }).select('pdf_price staff_price_ranges updated_at').lean();
-  const ranges = doc?.staff_price_ranges?.length ? doc.staff_price_ranges : SALARY_DEFAULT_STAFF_PRICE_RANGES;
+  const doc = await SalarySettings.findOne({ key: SETTINGS_KEY })
+    .select('pdf_price staff_price_ranges bill_price_ranges updated_at')
+    .lean();
+  const staffRanges = doc?.staff_price_ranges?.length ? doc.staff_price_ranges : SALARY_DEFAULT_STAFF_PRICE_RANGES;
+  const billRanges = doc?.bill_price_ranges?.length ? doc.bill_price_ranges : SALARY_DEFAULT_BILL_PRICE_RANGES;
   return {
     pdf_price: doc?.pdf_price ?? SALARY_DEFAULT_PDF_PRICE,
-    staff_price_ranges: ranges.map((r) => ({ from: r.from, to: r.to, rate: r.rate })),
+    staff_price_ranges: staffRanges.map((r) => ({ from: r.from, to: r.to, rate: r.rate })),
+    bill_price_ranges: billRanges.map((r) => ({ from: r.from, to: r.to, rate: r.rate })),
     updated_at: doc?.updated_at?.toISOString() ?? null,
   };
 }
@@ -171,6 +177,7 @@ export async function updateSalaryPayPrices(dto: UpdateSalaryPayPricesDto, updat
       $set: {
         pdf_price: dto.pdf_price,
         staff_price_ranges: [...dto.staff_price_ranges].sort((a, b) => a.from - b.from),
+        bill_price_ranges: [...dto.bill_price_ranges].sort((a, b) => a.from - b.from),
         updated_by: new mongoose.Types.ObjectId(updatedBy),
         updated_at: new Date(),
       },
@@ -217,7 +224,7 @@ export async function updateSalaryPayConfirm(dto: UpdateSalaryPayConfirmDto, upd
 }
 
 export async function getMyBillAccess(user: AuthUser): Promise<SalaryBillAccessRecord> {
-  const [doc, { contacts }, officeContacts, { bulk_size }, { pdf_price, staff_price_ranges }, payConfirm, calcDoc, freeLimit, freeTr] =
+  const [doc, { contacts }, officeContacts, { bulk_size }, payPrices, payConfirm, calcDoc, freeLimit, freeTr] =
     await Promise.all([
       SalaryBillAccess.findOne({ user_id: user.id }),
       getSalaryContacts(),
@@ -225,13 +232,17 @@ export async function getMyBillAccess(user: AuthUser): Promise<SalaryBillAccessR
       getSalaryBulkSize(),
       getSalaryPayPrices(),
       getSalaryPayConfirm(),
-      SalaryCalcUsage.findOne({ user_id: user.id }).select('free_used unprinted staff_slots staff_slots_used').lean(),
+      SalaryCalcUsage.findOne({ user_id: user.id })
+        .select('free_used unprinted staff_slots staff_slots_used bill_slots bill_slots_used')
+        .lean(),
       salaryFreeCalcLimit(user.id),
       salaryFreeTrUsage(user.id),
     ]);
+  const { pdf_price, staff_price_ranges, bill_price_ranges } = payPrices;
   const byOffice = officeContacts.contacts.length > 0;
   const unlimited = isPlatformAdmin(user);
   const remaining = remainingOf(doc);
+  const billSlotsLeft = Math.max(0, (calcDoc?.bill_slots ?? 0) - (calcDoc?.bill_slots_used ?? 0));
   const calc = calcInfo(calcDoc, freeLimit);
   const status: SalaryAccessStatus = unlimited ? 'approved' : (doc?.status ?? 'none');
   return {
@@ -240,11 +251,14 @@ export async function getMyBillAccess(user: AuthUser): Promise<SalaryBillAccessR
     bill_limit: doc?.bill_limit ?? 0,
     bills_used: doc?.bills_used ?? 0,
     remaining,
-    can_bill: user.status === 'active' && (unlimited || remaining > 0 || freeTr.state === 'available'),
+    can_bill:
+      user.status === 'active' && (unlimited || remaining > 0 || billSlotsLeft > 0 || freeTr.state === 'available'),
     free_tr_form: freeTr.state,
     free_tr_left: freeTr.left,
     bulk_size,
     pdf_price,
+    bill_slots_left: billSlotsLeft,
+    bill_price_ranges,
     staff_slots_left: Math.max(0, (calcDoc?.staff_slots ?? 0) - (calcDoc?.staff_slots_used ?? 0)),
     staff_price_ranges,
     pay_confirm: {
@@ -255,7 +269,11 @@ export async function getMyBillAccess(user: AuthUser): Promise<SalaryBillAccessR
     calc,
     can_calculate:
       user.status === 'active' &&
-      (unlimited || calc.free_used < calc.free_limit || remaining > 0 || freeTr.state === 'available'),
+      (unlimited ||
+        calc.free_used < calc.free_limit ||
+        remaining > 0 ||
+        billSlotsLeft > 0 ||
+        freeTr.state === 'available'),
     request: requestInfo(doc),
     contacts: byOffice ? officeContacts.contacts : contacts,
     contacts_source: byOffice ? 'office' : 'admin',
@@ -299,17 +317,28 @@ export async function consumeBill(user: AuthUser, dto: ConsumeSalaryBillDto): Pr
   if (!isPlatformAdmin(user)) {
     await assertSalaryOfficeChosen(user.id);
     const isTrForm = dto.kind === 'tr_form_13' || dto.kind === 'tr_form_15';
-    const approved = await SalaryBillAccess.findOneAndUpdate(
-      { user_id: user.id, $expr: { $lt: ['$bills_used', '$bill_limit'] } },
-      { $inc: { bills_used: 1 }, $set: { last_used_at: now, updated_at: now } },
+    // Prepaid pack credits first, then admin-approved quota, then free T.R.
+    const paidSlot = await SalaryCalcUsage.findOneAndUpdate(
+      {
+        user_id: user.id,
+        $expr: { $lt: [{ $ifNull: ['$bill_slots_used', 0] }, { $ifNull: ['$bill_slots', 0] }] },
+      },
+      { $inc: { bill_slots_used: 1 }, $set: { updated_at: now } },
       { new: true },
     );
-    free = !approved && isTrForm && (await claimSalaryFreeTrForm(user.id));
-    if (!approved && !free) {
+    const approved = paidSlot
+      ? null
+      : await SalaryBillAccess.findOneAndUpdate(
+          { user_id: user.id, $expr: { $lt: ['$bills_used', '$bill_limit'] } },
+          { $inc: { bills_used: 1 }, $set: { last_used_at: now, updated_at: now } },
+          { new: true },
+        );
+    free = !paidSlot && !approved && isTrForm && (await claimSalaryFreeTrForm(user.id));
+    if (!paidSlot && !approved && !free) {
       throw new AppError(
-        403,
-        SALARY_BILL_LIMIT_CODE,
-        'No approved arrears bills left. Request approval from the admin.',
+        402,
+        SALARY_BILL_PAYMENT_CODE,
+        'No bill downloads left. Buy a download pack online, or ask the admin for approval.',
       );
     }
   }
@@ -505,6 +534,19 @@ export async function creditStaffSlots(userId: string, employees: number): Promi
   );
 }
 
+/** Credits general arrear / T.R. Form download slots bought through SSLCommerz. */
+export async function creditBillSlots(userId: string, bills: number): Promise<void> {
+  await SalaryCalcUsage.updateOne(
+    { user_id: userId },
+    {
+      $inc: { bill_slots: bills },
+      $set: { updated_at: new Date() },
+      $setOnInsert: { user_id: new mongoose.Types.ObjectId(userId) },
+    },
+    { upsert: true },
+  );
+}
+
 /**
  * Counts one "Calculate arrears bill". The first free calculations cost nothing; after that a bill
  * must be available, and every block of not-downloaded calculations uses one bill.
@@ -527,7 +569,9 @@ export async function recordArrearsCalc(user: AuthUser, dto: RecordArrearsCalcDt
   if (free) return getMyBillAccess(user);
 
   const access = await SalaryBillAccess.findOne({ user_id: userId });
-  const hasBills = remainingOf(access) > 0;
+  const calcUsage = await SalaryCalcUsage.findOne({ user_id: userId }).select('bill_slots bill_slots_used').lean();
+  const billSlotsLeft = Math.max(0, (calcUsage?.bill_slots ?? 0) - (calcUsage?.bill_slots_used ?? 0));
+  const hasBills = remainingOf(access) > 0 || billSlotsLeft > 0;
   if (!hasBills && (await salaryFreeTrUsage(user.id)).state !== 'available') throw calcLimitError(freeLimit);
 
   await SalaryCalcUsage.updateOne({ user_id: userId }, { $inc: { unprinted: 1, total: 1 }, $set: { updated_at: now } });
@@ -537,13 +581,25 @@ export async function recordArrearsCalc(user: AuthUser, dto: RecordArrearsCalcDt
     { new: true },
   );
   if (claimed) {
-    const charged = hasBills
-      ? await SalaryBillAccess.findOneAndUpdate(
-          { user_id: userId, $expr: { $lt: ['$bills_used', '$bill_limit'] } },
-          { $inc: { bills_used: 1 }, $set: { last_used_at: now, updated_at: now } },
-          { new: true },
-        )
-      : await claimSalaryFreeTrForm(user.id);
+    let charged: unknown =
+      billSlotsLeft > 0
+        ? await SalaryCalcUsage.findOneAndUpdate(
+            {
+              user_id: userId,
+              $expr: { $lt: [{ $ifNull: ['$bill_slots_used', 0] }, { $ifNull: ['$bill_slots', 0] }] },
+            },
+            { $inc: { bill_slots_used: 1 }, $set: { updated_at: now } },
+            { new: true },
+          )
+        : null;
+    if (!charged && remainingOf(access) > 0) {
+      charged = await SalaryBillAccess.findOneAndUpdate(
+        { user_id: userId, $expr: { $lt: ['$bills_used', '$bill_limit'] } },
+        { $inc: { bills_used: 1 }, $set: { last_used_at: now, updated_at: now } },
+        { new: true },
+      );
+    }
+    if (!charged) charged = await claimSalaryFreeTrForm(user.id);
     if (!charged) {
       await SalaryCalcUsage.updateOne({ user_id: userId }, { $inc: { unprinted: SALARY_CALCS_PER_BILL - 1, total: -1 } });
       throw calcLimitError(freeLimit);

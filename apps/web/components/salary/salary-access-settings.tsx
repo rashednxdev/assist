@@ -19,6 +19,7 @@ import {
   SALARY_DEFAULT_PAY_CONFIRM_BN,
   SALARY_DEFAULT_PAY_CONFIRM_EN,
   SALARY_DEFAULT_PDF_PRICE,
+  SALARY_DEFAULT_BILL_PRICE_RANGES,
   SALARY_DEFAULT_STAFF_PRICE_RANGES,
   SALARY_MIN_PDF_PRICE,
   SALARY_FREE_ARREARS_CALCS,
@@ -152,10 +153,11 @@ interface RangeDraft {
 
 const toDraft = (r: SalaryStaffPriceRange): RangeDraft => ({ from: String(r.from), to: String(r.to), rate: String(r.rate) });
 
-/** What users pay through SSLCommerz: one arrear bill / T.R. Form PDF, and Staff Arrear Bill employees by range. */
+/** What users pay through SSLCommerz: PDF fallback, staff employees by range, and general arrear bills by range. */
 function PayPricesEditor() {
   const [pdfPrice, setPdfPrice] = useState(String(SALARY_DEFAULT_PDF_PRICE));
   const [ranges, setRanges] = useState<RangeDraft[]>(SALARY_DEFAULT_STAFF_PRICE_RANGES.map(toDraft));
+  const [billRanges, setBillRanges] = useState<RangeDraft[]>(SALARY_DEFAULT_BILL_PRICE_RANGES.map(toDraft));
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState('');
@@ -166,6 +168,7 @@ function PayPricesEditor() {
       .then((res) => {
         setPdfPrice(String(res.data.pdf_price));
         setRanges(res.data.staff_price_ranges.map(toDraft));
+        setBillRanges((res.data.bill_price_ranges ?? SALARY_DEFAULT_BILL_PRICE_RANGES).map(toDraft));
       })
       .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load'))
       .finally(() => setLoaded(true));
@@ -175,6 +178,10 @@ function PayPricesEditor() {
     setRanges((list) => list.map((r, i) => (i === index ? { ...r, ...patch } : r)));
   }
 
+  function updateBill(index: number, patch: Partial<RangeDraft>) {
+    setBillRanges((list) => list.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+  }
+
   async function save() {
     const pdf = Number(pdfPrice);
     if (!Number.isInteger(pdf) || pdf < SALARY_MIN_PDF_PRICE) {
@@ -182,8 +189,12 @@ function PayPricesEditor() {
       return;
     }
     const parsed = ranges.map((r) => ({ from: Number(r.from), to: Number(r.to), rate: Number(r.rate) }));
-    if (parsed.some((r) => !Number.isInteger(r.from) || !Number.isInteger(r.to) || !Number.isInteger(r.rate))) {
-      setError('Every range needs whole numbers for from, to and the price per employee.');
+    const parsedBills = billRanges.map((r) => ({ from: Number(r.from), to: Number(r.to), rate: Number(r.rate) }));
+    if (
+      parsed.some((r) => !Number.isInteger(r.from) || !Number.isInteger(r.to) || !Number.isInteger(r.rate)) ||
+      parsedBills.some((r) => !Number.isInteger(r.from) || !Number.isInteger(r.to) || !Number.isInteger(r.rate))
+    ) {
+      setError('Every range needs whole numbers for from, to and the price.');
       return;
     }
     setSaving(true);
@@ -192,10 +203,11 @@ function PayPricesEditor() {
     try {
       const res = await apiFetch<{ data: SalaryPayPricesRecord }>('/salary/admin/pay-prices', {
         method: 'PUT',
-        body: JSON.stringify({ pdf_price: pdf, staff_price_ranges: parsed }),
+        body: JSON.stringify({ pdf_price: pdf, staff_price_ranges: parsed, bill_price_ranges: parsedBills }),
       });
       setPdfPrice(String(res.data.pdf_price));
       setRanges(res.data.staff_price_ranges.map(toDraft));
+      setBillRanges(res.data.bill_price_ranges.map(toDraft));
       setStatus('Saved. New prices apply to the next payment; payments already made are not changed.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save');
@@ -209,9 +221,9 @@ function PayPricesEditor() {
       <CardHeader>
         <CardTitle className="text-base">Range &amp; value pricing (SSLCommerz)</CardTitle>
         <CardDescription>
-          Set the PDF charge (value) and staff employee ranges. Users without approved bills can pay these amounts
-          online and download or add staff immediately — no separate admin approval is needed for a paid download.
-          Example: 12 employees in a ৳ 15 range costs ৳ 180 and unlocks 12 places.
+          Set general arrear bill ranges and staff employee ranges. Users can buy any range one by one (or more at
+          once) online and then download / add staff for that count — no separate admin approval is needed after
+          payment.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -233,6 +245,58 @@ function PayPricesEditor() {
                 value={pdfPrice}
                 onChange={(e) => setPdfPrice(e.target.value)}
               />
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-sm font-semibold">General arrear bill — price per download by range</p>
+              {billRanges.map((r, i) => (
+                <div key={`bill-${i}`} className="grid items-end gap-2 sm:grid-cols-[repeat(3,minmax(0,1fr))_auto]">
+                  <div className="space-y-1">
+                    <Label htmlFor={`bill-from-${i}`} className="text-xs">
+                      From (bills)
+                    </Label>
+                    <Input id={`bill-from-${i}`} type="number" min={1} inputMode="numeric" value={r.from} onChange={(e) => updateBill(i, { from: e.target.value })} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor={`bill-to-${i}`} className="text-xs">
+                      To (bills)
+                    </Label>
+                    <Input id={`bill-to-${i}`} type="number" min={1} inputMode="numeric" value={r.to} onChange={(e) => updateBill(i, { to: e.target.value })} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor={`bill-rate-${i}`} className="text-xs">
+                      Price per bill (৳)
+                    </Label>
+                    <Input id={`bill-rate-${i}`} type="number" min={1} inputMode="numeric" value={r.rate} onChange={(e) => updateBill(i, { rate: e.target.value })} />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-label="Remove bill range"
+                    disabled={billRanges.length <= 1}
+                    onClick={() => setBillRanges((list) => list.filter((_, idx) => idx !== i))}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              ))}
+              <Button
+                type="button"
+                variant="outline"
+                className="gap-1.5"
+                disabled={billRanges.length >= 20}
+                onClick={() =>
+                  setBillRanges((list) => {
+                    const last = list[list.length - 1];
+                    const start = last ? Number(last.to) + 1 : 1;
+                    return [...list, { from: String(start), to: String(start + 49), rate: last?.rate ?? '10' }];
+                  })
+                }
+              >
+                <Plus className="h-4 w-4" />
+                Add bill range
+              </Button>
             </div>
 
             <div className="space-y-2">
@@ -284,15 +348,16 @@ function PayPricesEditor() {
                   }
                 >
                   <Plus className="h-4 w-4" />
-                  Add range
+                  Add staff range
                 </Button>
                 <Button type="button" onClick={() => void save()} disabled={saving}>
                   {saving ? 'Saving…' : 'Save prices'}
                 </Button>
               </div>
               <p className="text-xs text-muted">
-                Ranges must not overlap. Users can always buy one employee at a time (no bulk approval). Buying a larger
-                count uses the matching range&apos;s rate, or the nearest range if the count sits in a gap.
+                Ranges must not overlap. Users can always buy one bill or one employee at a time (no bulk approval).
+                Buying a larger count uses the matching range&apos;s rate, or the nearest range if the count sits in a
+                gap.
               </p>
             </div>
           </>

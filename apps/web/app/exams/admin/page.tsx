@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, BookMarked, Eye, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, BookMarked, Eye, Pencil, Plus, Send, Trash2, Upload } from 'lucide-react';
 import { confirmDelete } from '@/lib/confirm-action';
 import { AUTHORITY_TYPES } from '@ibas/shared-constants';
 import { apiFetch } from '@/lib/api-client';
@@ -89,6 +89,7 @@ interface SubjectRow {
   exam_part_id: string;
   exam_type_id: string;
   exam_type_name?: string;
+  is_published?: boolean;
 }
 
 interface OverviewTree {
@@ -167,6 +168,7 @@ export default function ExamsAdminPage() {
   const [overviewExamId, setOverviewExamId] = useState('');
   const [overview, setOverview] = useState<OverviewTree | null>(null);
   const [overviewLoading, setOverviewLoading] = useState(false);
+  const [publishBusyId, setPublishBusyId] = useState<string | null>(null);
 
   const loadOverview = useCallback(async (examId: string) => {
     if (!examId) {
@@ -255,6 +257,34 @@ export default function ExamsAdminPage() {
   async function loadTypes(examId: string) {
     const r = await apiFetch<{ data: TypeRow[] }>(`/exams/names/${examId}/types`);
     setTypes(r.data);
+  }
+
+  async function toggleSubjectPublish(s: SubjectRow) {
+    setPublishBusyId(s.id);
+    setError('');
+    setMessage('');
+    try {
+      const path = s.is_published ? `/exams/subjects/${s.id}/unpublish` : `/exams/subjects/${s.id}/publish`;
+      const res = await apiFetch<{ data: SubjectRow }>(path, { method: 'POST' });
+      const next = res.data;
+      setSubjects((list) => list.map((row) => (row.id === s.id ? { ...row, ...next } : row)));
+      setOverview((tree) =>
+        tree
+          ? {
+              ...tree,
+              parts: tree.parts.map((p) => ({
+                ...p,
+                subjects: p.subjects.map((row) => (row.id === s.id ? { ...row, ...next } : row)),
+              })),
+            }
+          : tree,
+      );
+      setMessage(next.is_published ? 'Subject published for learners' : 'Subject set back to draft');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update publish status');
+    } finally {
+      setPublishBusyId(null);
+    }
   }
 
   function resetStepForm(s: Step) {
@@ -792,13 +822,18 @@ export default function ExamsAdminPage() {
                       <ul className="mt-2 space-y-1 border-t border-border pt-2">
                         {p.subjects.map((s) => (
                           <li key={s.id} className="flex flex-wrap items-center justify-between gap-2">
-                            <span>
-                              {s.name}
-                              {s.name_bn ? ` (${s.name_bn})` : ''} ({s.total_marks}m
-                              {s.total_marks_bn ? ` / ${s.total_marks_bn}` : ''}
-                              {s.pass_marks_bn ? `, pass ${s.pass_marks_bn}` : ''})
+                            <span className="flex flex-wrap items-center gap-2">
+                              <span>
+                                {s.name}
+                                {s.name_bn ? ` (${s.name_bn})` : ''} ({s.total_marks}m
+                                {s.total_marks_bn ? ` / ${s.total_marks_bn}` : ''}
+                                {s.pass_marks_bn ? `, pass ${s.pass_marks_bn}` : ''})
+                              </span>
+                              <Badge variant={s.is_published !== false ? 'success' : 'outline'}>
+                                {s.is_published !== false ? 'Published' : 'Draft'}
+                              </Badge>
                             </span>
-                            <div className="flex gap-1">
+                            <div className="flex flex-wrap gap-1">
                               <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={() => { goToStep('subject'); loadForEdit('subject', s.id); }}>
                                 <Pencil className="h-3 w-3" />
                               </Button>
@@ -807,6 +842,17 @@ export default function ExamsAdminPage() {
                                   <BookMarked className="h-3 w-3" />
                                   Syllabus
                                 </Link>
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-7 gap-1 px-2"
+                                disabled={publishBusyId === s.id}
+                                onClick={() => void toggleSubjectPublish(s)}
+                              >
+                                {s.is_published !== false ? <Send className="h-3 w-3" /> : <Upload className="h-3 w-3" />}
+                                {s.is_published !== false ? 'Unpublish' : 'Publish'}
                               </Button>
                             </div>
                           </li>
@@ -1269,12 +1315,30 @@ export default function ExamsAdminPage() {
                     {busy ? 'Saving…' : formMode === 'edit' ? 'Update' : step === 'subject' ? 'Create & open syllabus' : 'Save & continue'}
                   </Button>
                   {step === 'subject' && formMode === 'edit' && editId ? (
-                    <Button asChild type="button" variant="outline">
-                      <Link href={`/exams/subjects/${editId}/syllabus`}>
-                        <BookMarked className="h-4 w-4" />
-                        Input syllabus
-                      </Link>
-                    </Button>
+                    <>
+                      <Button asChild type="button" variant="outline">
+                        <Link href={`/exams/subjects/${editId}/syllabus`}>
+                          <BookMarked className="h-4 w-4" />
+                          Input syllabus
+                        </Link>
+                      </Button>
+                      {(() => {
+                        const current = subjects.find((s) => s.id === editId) ?? overview?.parts.flatMap((p) => p.subjects).find((s) => s.id === editId);
+                        if (!current) return null;
+                        return (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={publishBusyId === current.id}
+                            onClick={() => void toggleSubjectPublish(current)}
+                            className="gap-1.5"
+                          >
+                            {current.is_published !== false ? <Send className="h-4 w-4" /> : <Upload className="h-4 w-4" />}
+                            {current.is_published !== false ? 'Unpublish (draft)' : 'Publish for users'}
+                          </Button>
+                        );
+                      })()}
+                    </>
                   ) : null}
                   {formMode === 'edit' && (
                     <Button type="button" variant="outline" onClick={() => resetStepForm(step)}>

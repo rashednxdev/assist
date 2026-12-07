@@ -182,3 +182,11 @@ export async function updateExamSubjectHandler(req: AuthRequest, res: Response):
 export async function deleteExamSubjectHandler(req: AuthRequest, res: Response): Promise<void> {
   res.json({ data: await examsService.deleteExamSubject(String(req.params.id)) });
 }
+
+export async function publishExamSubjectHandler(req: AuthRequest, res: Response): Promise<void> {
+  res.json({ data: await examsService.publishExamSubject(String(req.params.id)) });
+}
+
+export async function unpublishExamSubjectHandler(req: AuthRequest, res: Response): Promise<void> {
+  res.json({ data: await examsService.unpublishExamSubject(String(req.params.id)) });
+}

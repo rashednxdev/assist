@@ -90,42 +90,86 @@ const ELEMENT_PDF_MARGIN = 8;
  * downloads it. Elements marked `data-pdf-exclude` or `print:hidden` are left out.
  */
 export async function downloadElementPdf(root: HTMLElement, fileName: string): Promise<void> {
-  const [{ toJpeg, getFontEmbedCSS }, { jsPDF }] = await Promise.all([import('html-to-image'), import('jspdf')]);
-  await document.fonts.ready;
-  const fontEmbedCSS = await getFontEmbedCSS(root).catch(() => '');
-  const dataUrl = await toJpeg(root, {
-    quality: 0.92,
-    pixelRatio: 2,
-    backgroundColor: '#ffffff',
-    fontEmbedCSS,
-    filter: (node) =>
-      !(node instanceof HTMLElement) ||
-      !(node.hasAttribute('data-pdf-exclude') || node.classList.contains('print:hidden')),
-  });
-  const img = await loadImage(dataUrl);
-  const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
-  const w = A4_W - ELEMENT_PDF_MARGIN * 2;
-  const pageH = A4_H - ELEMENT_PDF_MARGIN * 2;
-  const height = (img.height * w) / img.width;
-  const pxPerMm = img.width / w;
-  for (let offset = 0, first = true; offset < height - 1; offset += pageH, first = false) {
-    if (!first) pdf.addPage('a4', 'portrait');
-    const sliceH = Math.min(pageH, height - offset);
-    const canvas = document.createElement('canvas');
-    canvas.width = img.width;
-    canvas.height = Math.ceil(sliceH * pxPerMm);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Could not render the bill');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, -Math.floor(offset * pxPerMm));
-    pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', ELEMENT_PDF_MARGIN, ELEMENT_PDF_MARGIN, w, sliceH);
+  const tab = window.open('', '_blank');
+  if (tab) {
+    try {
+      tab.document.title = 'Preparing PDF…';
+      tab.document.body.innerHTML =
+        '<p style="font:14px/1.5 system-ui,sans-serif;padding:24px;color:#334155">Preparing PDF…</p>';
+    } catch {
+      // ignore
+    }
   }
-  pdf.save(fileName);
+  try {
+    const [{ toJpeg, getFontEmbedCSS }, { jsPDF }] = await Promise.all([import('html-to-image'), import('jspdf')]);
+    await document.fonts.ready;
+    const fontEmbedCSS = await getFontEmbedCSS(root).catch(() => '');
+    const dataUrl = await toJpeg(root, {
+      quality: 0.92,
+      pixelRatio: 2,
+      backgroundColor: '#ffffff',
+      fontEmbedCSS,
+      filter: (node) =>
+        !(node instanceof HTMLElement) ||
+        !(node.hasAttribute('data-pdf-exclude') || node.classList.contains('print:hidden')),
+    });
+    const img = await loadImage(dataUrl);
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+    const w = A4_W - ELEMENT_PDF_MARGIN * 2;
+    const pageH = A4_H - ELEMENT_PDF_MARGIN * 2;
+    const height = (img.height * w) / img.width;
+    const pxPerMm = img.width / w;
+    for (let offset = 0, first = true; offset < height - 1; offset += pageH, first = false) {
+      if (!first) pdf.addPage('a4', 'portrait');
+      const sliceH = Math.min(pageH, height - offset);
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = Math.ceil(sliceH * pxPerMm);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Could not render the bill');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, -Math.floor(offset * pxPerMm));
+      pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', ELEMENT_PDF_MARGIN, ELEMENT_PDF_MARGIN, w, sliceH);
+    }
+    saveAndOpenPdf(pdf, fileName, tab);
+  } catch (err) {
+    tab?.close();
+    throw err;
+  }
 }
 
-/** Renders every `.tr-page` inside `root` onto its own sheet and downloads them as one PDF. */
+/** Saves the PDF and opens it in a new browser tab (native PDF viewer). */
+function saveAndOpenPdf(pdf: InstanceType<typeof import('jspdf').jsPDF>, fileName: string, tab: Window | null): void {
+  pdf.save(fileName);
+  const blob = pdf.output('blob');
+  const url = URL.createObjectURL(blob);
+  if (tab && !tab.closed) {
+    tab.location.href = url;
+  } else {
+    const opened = window.open(url, '_blank', 'noopener,noreferrer');
+    if (!opened) {
+      // Popup blocked — still leave the downloaded file; user can open it from Downloads.
+      URL.revokeObjectURL(url);
+      return;
+    }
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Renders every `.tr-page` inside `root` onto its own sheet, downloads them as one PDF, and opens it in the browser. */
 export async function downloadFormPdf(root: HTMLElement, fileName: string): Promise<void> {
+  // Open the tab while we still have the user-gesture so blockers allow it.
+  const tab = window.open('', '_blank');
+  if (tab) {
+    try {
+      tab.document.title = 'Preparing PDF…';
+      tab.document.body.innerHTML =
+        '<p style="font:14px/1.5 system-ui,sans-serif;padding:24px;color:#334155">Preparing PDF…</p>';
+    } catch {
+      // Cross-origin or closed — ignore.
+    }
+  }
   const [{ toJpeg, getFontEmbedCSS }, { jsPDF }] = await Promise.all([import('html-to-image'), import('jspdf')]);
   root.classList.add('tr-capture');
   try {
@@ -183,7 +227,10 @@ export async function downloadFormPdf(root: HTMLElement, fileName: string): Prom
         if (ownFooter && offset + sheet.h >= height - 1) linkOwnFooter(page, ownFooter, 0, -offset, sheet.w / page.offsetWidth);
       }
     }
-    pdf.save(fileName);
+    saveAndOpenPdf(pdf, fileName, tab);
+  } catch (err) {
+    tab?.close();
+    throw err;
   } finally {
     root.classList.remove('tr-capture');
   }

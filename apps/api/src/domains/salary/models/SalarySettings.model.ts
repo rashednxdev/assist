@@ -11,6 +11,8 @@ export interface ISalarySettings extends Document {
   pdf_price: number | null;
   /** Null means SALARY_DEFAULT_STAFF_PRICE_RANGES. Taka per staff bill employee, by range. */
   staff_price_ranges: Array<{ from: number; to: number; rate: number }> | null;
+  /** Null means SALARY_DEFAULT_BILL_PRICE_RANGES. Taka per general arrear download, by range. */
+  bill_price_ranges: Array<{ from: number; to: number; rate: number }> | null;
   /**
    * Null means on. When false, PDF / staff-range payment dialogs skip the confirmation tick-box.
    */
@@ -48,6 +50,17 @@ const schema = new Schema<ISalarySettings>(
     bulk_price: { type: Number, default: null, min: 0 },
     pdf_price: { type: Number, default: null, min: 10 },
     staff_price_ranges: {
+      type: [
+        {
+          _id: false,
+          from: { type: Number, required: true, min: 1 },
+          to: { type: Number, required: true, min: 1 },
+          rate: { type: Number, required: true, min: 1 },
+        },
+      ],
+      default: null,
+    },
+    bill_price_ranges: {
       type: [
         {
           _id: false,

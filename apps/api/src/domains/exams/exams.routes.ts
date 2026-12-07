@@ -41,6 +41,8 @@ import {
   createExamSubjectHandler,
   updateExamSubjectHandler,
   deleteExamSubjectHandler,
+  publishExamSubjectHandler,
+  unpublishExamSubjectHandler,
 } from './exams.controller.js';
 
 export const examsRouter = Router();
@@ -92,4 +94,6 @@ examsRouter.delete('/types/:id', requireAdmin, asyncHandler(deleteExamTypeHandle
 examsRouter.get('/subjects/:id', requireModuleAccess('EXAM'), asyncHandler(getExamSubjectHandler));
 examsRouter.post('/subjects', requireAdmin, asyncHandler(createExamSubjectHandler));
 examsRouter.patch('/subjects/:id', requireAdmin, asyncHandler(updateExamSubjectHandler));
+examsRouter.post('/subjects/:id/publish', requireAdmin, asyncHandler(publishExamSubjectHandler));
+examsRouter.post('/subjects/:id/unpublish', requireAdmin, asyncHandler(unpublishExamSubjectHandler));
 examsRouter.delete('/subjects/:id', requireAdmin, asyncHandler(deleteExamSubjectHandler));

@@ -52,6 +52,7 @@ import {
   type SalaryOfficeRecord,
   type SalaryBillKind,
   SALARY_BILL_LIMIT_CODE,
+  SALARY_BILL_PAYMENT_CODE,
   type SalaryTrNotice,
   type PaymentTransactionRecord,
   type PaymentsConfig,
@@ -62,7 +63,10 @@ import {
   salaryTrFormNo,
 } from '@ibas/shared-types';
 import { downloadFormPdf, pdfFileName } from '@/lib/salary-pdf';
-import { SalaryPaySummaryDialog } from '@/components/salary/salary-pay-summary-dialog';
+import {
+  SALARY_BILL_PACK_PAY_KEY,
+  SalaryBillPackPayDialog,
+} from '@/components/salary/salary-bill-pack-pay-dialog';
 import { preparedStampBn } from '@/lib/bangla-format';
 import { isChosenSubstantive, nextSubstantive } from '@/components/salary/salary-arrears-dialog';
 import { SalaryJoiningDateField } from '@/components/salary/salary-joining-date';
@@ -691,11 +695,12 @@ export default function SalaryOn2026Page() {
   const [deductStamp, setDeductStamp] = useState(true);
   const [downloading, setDownloading] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [billPackOpen, setBillPackOpen] = useState<{ kind: SalaryBillKind; info: SalaryPrintInfo } | null>(null);
+  const [billPackError, setBillPackError] = useState('');
   const [paidBill, setPaidBill] = useState<PaidBill | null>(null);
   const [pendingPaid, setPendingPaid] = useState<PaidBill | null>(null);
   const [payNotice, setPayNotice] = useState<{ tone: 'info' | 'success' | 'error'; text: string } | null>(null);
   const [payConfig, setPayConfig] = useState<PaymentsConfig | null>(null);
-  const [paySummary, setPaySummary] = useState<{ kind: SalaryBillKind; info: SalaryPrintInfo } | null>(null);
   const [staffPayReturn, setStaffPayReturn] = useState<{ tran_id: string; status: string } | null>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   const arrearsRef = useRef<HTMLDivElement>(null);
@@ -776,12 +781,13 @@ export default function SalaryOn2026Page() {
     return `${kind}|${grade ?? ''}|${oldPay}|${[...billMonths].sort().join(',')}`;
   }
 
-  /** Approved bills, admin access or (for a T.R. Form) a free download cover it without paying. */
+  /** Approved bills, prepaid pack credits, admin access or (for a T.R. Form) a free download. */
   function coveredByAccess(kind: SalaryBillKind): boolean {
     if (!billAccess) return false;
     return (
       billAccess.unlimited ||
       billAccess.remaining > 0 ||
+      billAccess.bill_slots_left > 0 ||
       (kind !== 'arrears_pdf' && billAccess.free_tr_form === 'available')
     );
   }
@@ -1052,64 +1058,44 @@ export default function SalaryOn2026Page() {
       billAccess &&
         !billAccess.unlimited &&
         billAccess.remaining <= 0 &&
+        billAccess.bill_slots_left <= 0 &&
         billAccess.free_tr_form === 'available',
     );
   }
 
-  /** Sends the bill to SSLCommerz; the inputs are kept so the page can rebuild the bill on return. */
-  async function startPayment(kind: SalaryBillKind, info: SalaryPrintInfo) {
-    if (!arrearResult || !grade) return;
+  /** Buy prepaid general-arrear download credits (range pricing), then download that many bills. */
+  async function startBillPackPay(bills: number) {
     setPaying(true);
-    setPayNotice({ tone: 'info', text: t.payRedirecting });
+    setBillPackError('');
     try {
       const res = await apiFetch<{ data: SslcommerzInitResult }>('/payments/sslcommerz/init', {
         method: 'POST',
         body: JSON.stringify({
-          purpose: 'salary_bill',
-          bill: {
-            kind,
-            grade,
-            old_pay: oldPay,
-            months: billMonths,
-            net_total: arrearResult.total_net_arrear,
-            stamp_duty: kind !== 'arrears_pdf' && deductStamp ? STAMP_DUTY : 0,
-          },
+          purpose: 'salary_bill_pack',
+          bills,
           return_path: '/salary',
           client: 'web',
         }),
       });
-      const saved: PayReturnState = {
-        bill: { tran_id: res.data.tran_id, kind, key: billKey(kind) },
-        grade,
-        oldPay,
-        housingStatus,
-        hraArea,
-        substantiveGrade,
-        joiningDateInput,
-        exceptional,
-        arrearMonths,
-        billDuration,
-        deductStamp,
-        printInfo: info,
-      };
-      writeSession(PAY_RETURN_KEY, saved);
+      writeSession(SALARY_BILL_PACK_PAY_KEY, res.data.tran_id);
+      setBillPackOpen(null);
       window.location.assign(res.data.gateway_url);
     } catch (err) {
       setPaying(false);
-      setPaySummary(null);
-      setPayNotice({ tone: 'error', text: err instanceof Error ? err.message : t.payFailed });
+      setBillPackError(err instanceof Error ? err.message : t.payFailed);
     }
   }
 
   /**
-   * Records the download (approved bill, free T.R. Form or a paid transaction) and saves the PDF.
-   * Without access or payment for this exact bill, the payment summary opens instead.
+   * Records the download (approved bill, prepaid pack credit, free T.R. Form or a paid transaction)
+   * and saves the PDF. Without access, the bill-pack purchase dialog opens.
    */
   async function downloadBill(kind: SalaryBillKind, info: SalaryPrintInfo, paidTranId?: string) {
     if (!arrearResult || !grade) return;
     const tranId = paidTranId ?? paidFor(kind)?.tran_id;
     if (!tranId && !coveredByAccess(kind)) {
-      setPaySummary({ kind, info });
+      setBillPackError('');
+      setBillPackOpen({ kind, info });
       return;
     }
     setBillError('');
@@ -1128,9 +1114,14 @@ export default function SalaryOn2026Page() {
       });
       setBillAccess(res.data);
     } catch (err) {
-      if (!tranId && err instanceof ApiError && err.code === SALARY_BILL_LIMIT_CODE) {
+      if (
+        !tranId &&
+        err instanceof ApiError &&
+        (err.code === SALARY_BILL_LIMIT_CODE || err.code === SALARY_BILL_PAYMENT_CODE)
+      ) {
         await loadBillAccess();
-        setPaySummary({ kind, info });
+        setBillPackError('');
+        setBillPackOpen({ kind, info });
         return;
       }
       setBillError(err instanceof Error ? err.message : t.calcError);
@@ -1183,6 +1174,43 @@ export default function SalaryOn2026Page() {
       setShowStaff(true);
       setStaffPayReturn({ tran_id: tranId, status });
       scrollTo(staffRef);
+      return;
+    }
+    if (readSession<string>(SALARY_BILL_PACK_PAY_KEY) === tranId) {
+      writeSession(SALARY_BILL_PACK_PAY_KEY, null);
+      void (async () => {
+        if (status === 'success') {
+          setPayNotice({ tone: 'info', text: t.payVerifying });
+          for (let attempt = 0; attempt < 6; attempt++) {
+            try {
+              const res = await apiFetch<{ data: PaymentTransactionRecord }>(
+                `/payments/transactions/${encodeURIComponent(tranId)}`,
+              );
+              if (res.data.status === 'VALID') {
+                await loadBillAccess();
+                const credits = res.data.bill_credits ?? 0;
+                setPayNotice({
+                  tone: 'success',
+                  text: credits > 0 ? t.billPaySuccess(num(credits)) : t.paySuccess,
+                });
+                return;
+              }
+              if (res.data.status !== 'PENDING') {
+                setPayNotice({ tone: 'error', text: res.data.failure_reason || t.payFailed });
+                return;
+              }
+            } catch {
+              // keep polling
+            }
+            await new Promise((resolve) => setTimeout(resolve, 2500));
+          }
+          setPayNotice({ tone: 'error', text: t.payPending });
+        } else if (status === 'cancelled') {
+          setPayNotice({ tone: 'error', text: t.payCancelled });
+        } else {
+          setPayNotice({ tone: 'error', text: t.payFailed });
+        }
+      })();
       return;
     }
     const saved = readSession<PayReturnState>(PAY_RETURN_KEY);
@@ -1905,35 +1933,15 @@ export default function SalaryOn2026Page() {
         />
       ) : null}
 
-      {paySummary && arrearResult && grade ? (
-        <SalaryPaySummaryDialog
-          t={t}
-          document={paySummary.kind === 'arrears_pdf' ? t.billTitle : `T.R. Form ${num(trFormNo)}`}
-          rows={[
-            { label: t.paySumEmployee, value: paySummary.info.employee || '—' },
-            { label: t.paySumPost, value: paySummary.info.designation || '—' },
-            { label: t.paySumOffice, value: paySummary.info.office || '—' },
-            { label: t.paySumGrade, value: `${t.grade} ${num(grade)} · ${tk(oldPay)}` },
-            {
-              label: t.paySumMonths,
-              value: (
-                <span className="flex flex-wrap justify-end gap-1">
-                  {billMonths.map((m) => (
-                    <span key={m} className="rounded-full bg-[#0a2f5b] px-2 py-0.5 text-xs font-semibold text-white">
-                      {monthText(locale, m)}
-                    </span>
-                  ))}
-                </span>
-              ),
-            },
-            {
-              label: t.paySumNet,
-              value: tk(arrearResult.total_net_arrear - (paySummary.kind !== 'arrears_pdf' && deductStamp ? STAMP_DUTY : 0)),
-            },
-          ]}
-          charge={`৳ ${num(billAccess?.pdf_price ?? 0)}`}
+      {billPackOpen ? (
+        <SalaryBillPackPayDialog
+          locale={locale}
+          ranges={billAccess?.bill_price_ranges ?? []}
+          slotsLeft={billAccess?.bill_slots_left ?? 0}
           sandbox={payConfig?.sandbox ?? false}
+          message={t.billBuyNeeded}
           busy={paying}
+          error={billPackError}
           confirmText={
             billAccess?.pay_confirm.enabled
               ? locale === 'bn'
@@ -1941,8 +1949,13 @@ export default function SalaryOn2026Page() {
                 : billAccess.pay_confirm.text_en
               : undefined
           }
-          onCancel={() => setPaySummary(null)}
-          onProceed={() => void startPayment(paySummary.kind, paySummary.info)}
+          onCancel={() => {
+            if (!paying) {
+              setBillPackOpen(null);
+              setBillPackError('');
+            }
+          }}
+          onProceed={(bills) => void startBillPackPay(bills)}
         />
       ) : null}
 

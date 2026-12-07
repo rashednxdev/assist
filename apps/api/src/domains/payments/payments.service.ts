@@ -4,6 +4,7 @@ import {
   PAYMENT_CHANNEL_LABELS,
   PAYMENT_RETURN_PARAMS,
   paymentChannelOf,
+  salaryBillPackPrice,
   salaryStaffPackPrice,
   sslcommerzInitSchema,
   type PaymentReturnStatus,
@@ -19,7 +20,7 @@ import type { AuthUser } from '../../middleware/auth.js';
 import { AppError, badRequest, forbidden, notFound } from '../../shared/errors/AppError.js';
 import { logger } from '../../shared/logger.js';
 import { gatewayCheckoutFor, isAdminUser, payOrdersByGateway } from '../billing/billing.service.js';
-import { creditStaffSlots, getSalaryPayPrices } from '../salary/salary-access.service.js';
+import { creditBillSlots, creditStaffSlots, getSalaryPayPrices } from '../salary/salary-access.service.js';
 import { assertSalaryOfficeChosen, isPlatformAdmin } from '../salary/salary-office.service.js';
 import { User } from '../users/models/User.model.js';
 import { PaymentTransaction, type IPaymentTransaction } from './models/PaymentTransaction.model.js';
@@ -154,6 +155,7 @@ export function toTransactionRecord(
     validated_at: t.validated_at?.toISOString() ?? null,
     salary_bill: t.salary_bill ?? null,
     staff_employees: t.staff_employees ?? null,
+    bill_credits: t.bill_credits ?? null,
     order_ids: t.order_ids.map(String),
     ...(owner ? { user: owner } : {}),
   };
@@ -183,6 +185,7 @@ interface PreparedPayment {
   order_ids: mongoose.Types.ObjectId[];
   salary_bill: IPaymentTransaction['salary_bill'];
   staff_employees: number | null;
+  bill_credits: number | null;
 }
 
 async function preparePayment(user: AuthUser, dto: ReturnType<typeof sslcommerzInitSchema.parse>): Promise<PreparedPayment> {
@@ -199,6 +202,7 @@ async function preparePayment(user: AuthUser, dto: ReturnType<typeof sslcommerzI
       order_ids: [],
       salary_bill: dto.bill,
       staff_employees: null,
+      bill_credits: null,
     };
   }
   if (dto.purpose === 'salary_staff') {
@@ -219,6 +223,28 @@ async function preparePayment(user: AuthUser, dto: ReturnType<typeof sslcommerzI
       order_ids: [],
       salary_bill: null,
       staff_employees: dto.employees,
+      bill_credits: null,
+    };
+  }
+  if (dto.purpose === 'salary_bill_pack') {
+    if (user.status !== 'active') throw forbidden('Account is not active');
+    if (isPlatformAdmin(user)) throw badRequest('Admins can download bills without paying.');
+    await assertSalaryOfficeChosen(user.id);
+    const { bill_price_ranges } = await getSalaryPayPrices();
+    const amount = salaryBillPackPrice(bill_price_ranges, dto.bills);
+    if (amount == null) {
+      throw badRequest('Bill price ranges are not configured. Ask the admin to set range & value pricing.');
+    }
+    return {
+      service_type: 'ARREAR_BILL_PACK',
+      reference_id: 'bill_pack',
+      description: `Arrear Bill downloads · ${dto.bills} bill(s)`,
+      category: 'Arrear Bill',
+      amount,
+      order_ids: [],
+      salary_bill: null,
+      staff_employees: null,
+      bill_credits: dto.bills,
     };
   }
   const checkout = await gatewayCheckoutFor(
@@ -235,6 +261,7 @@ async function preparePayment(user: AuthUser, dto: ReturnType<typeof sslcommerzI
     order_ids: checkout.orders.map((o) => o._id as mongoose.Types.ObjectId),
     salary_bill: null,
     staff_employees: null,
+    bill_credits: null,
   };
 }
 
@@ -264,6 +291,7 @@ export async function initiateSslcommerz(user: AuthUser, body: unknown): Promise
     order_ids: prepared.order_ids,
     salary_bill: prepared.salary_bill,
     staff_employees: prepared.staff_employees,
+    bill_credits: prepared.bill_credits,
   });
 
   let session: GatewayPayload;
@@ -317,6 +345,9 @@ async function fulfil(tran: IPaymentTransaction): Promise<void> {
     }
     if (claimed.service_type === 'STAFF_ARREAR_BILL' && claimed.staff_employees) {
       await creditStaffSlots(String(claimed.user_id), claimed.staff_employees);
+    }
+    if (claimed.service_type === 'ARREAR_BILL_PACK' && claimed.bill_credits) {
+      await creditBillSlots(String(claimed.user_id), claimed.bill_credits);
     }
     // ARREAR_BILL is consumed when the PDF is downloaded (POST /salary/bills with payment_tran_id).
   } catch (err) {

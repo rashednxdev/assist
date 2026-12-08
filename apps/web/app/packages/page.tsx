@@ -23,6 +23,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ExamPrepShop } from '@/components/billing/exam-prep-shop';
 import { LiveClassShop } from '@/components/billing/live-class-shop';
 import { PackageCopy } from '@/components/billing/package-copy';
+import { CheckoutPolicyConsent } from '@/components/billing/sslcommerz-checkout';
 
 const DAY_MS = 86_400_000;
 
@@ -164,6 +165,7 @@ function CheckoutSummary({
   const start = until && new Date(until).getTime() > Date.now() ? new Date(until) : new Date();
   const end = new Date(start.getTime() + pkg.duration_days * DAY_MS);
   const tab = TABS_BN.find((t) => t.id === pkg.kind)!;
+  const [agreed, setAgreed] = useState(false);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
@@ -214,9 +216,16 @@ function CheckoutSummary({
           {catalog.settings.checkout_note ? <p className="text-xs text-slate-500">{catalog.settings.checkout_note}</p> : null}
           {error ? <Alert variant="error">{error}</Alert> : null}
 
+          <CheckoutPolicyConsent
+            checked={agreed}
+            disabled={busy}
+            onChange={setAgreed}
+            className="rounded-xl border border-[#d7e4ee] bg-[#f8fbff] p-3"
+          />
+
           <Button
             className="h-11 w-full rounded-xl bg-[#1566b8] text-white hover:bg-[#0f5294]"
-            disabled={busy}
+            disabled={busy || !agreed}
             onClick={onConfirm}
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}

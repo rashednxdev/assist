@@ -151,6 +151,27 @@ export function PublicFooter({ locale }: { locale: LandingLocale }) {
         </nav>
       </div>
       <div className="mx-auto max-w-6xl border-t border-white/15 px-4 py-4 sm:px-6">
+        <a
+          target="_blank"
+          rel="noopener noreferrer"
+          href="https://www.sslcommerz.com/"
+          title="SSLCommerz"
+          className="block rounded-xl bg-white p-2 sm:p-2.5"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="https://securepay.sslcommerz.com/public/image/SSLCommerz-Pay-With-logo-All-Size-01.png"
+            alt="SSLCommerz Payment Methods"
+            loading="lazy"
+            className="mx-auto h-auto w-full max-w-4xl"
+          />
+        </a>
+      </div>
+      <div className="mx-auto max-w-6xl space-y-1.5 border-t border-white/15 px-4 py-4 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 text-xs text-white/75">
+          <p>{t.footerAddress}</p>
+          <p className="font-medium">{t.footerTradeLicense}</p>
+        </div>
         <p className="text-xs text-white/60">{t.footerNote}</p>
       </div>
     </footer>

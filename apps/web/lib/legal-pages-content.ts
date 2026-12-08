@@ -48,6 +48,8 @@ export interface SupportPageContent {
   hoursTitle: string;
   hoursValue: string;
   hoursNote: string;
+  addressTitle: string;
+  addressValue: string;
   channels: SupportChannel[];
   checklistTitle: string;
   checklistSubtitle: string;
@@ -665,6 +667,8 @@ const SUPPORT_CONTENT: Record<LandingLocale, SupportPageContent> = {
     hoursValue: 'শনিবার থেকে বৃহস্পতিবার · সকাল ১০:০০ – রাত ৮:০০ (বাংলাদেশ সময়)',
     hoursNote:
       'হোয়াটসঅ্যাপে পাঠানো বার্তার উত্তর সাধারণত ৩০ মিনিট থেকে ২ ঘণ্টার মধ্যে দেওয়া হয়। জরুরি পরীক্ষার দিনে অগ্রাধিকারভিত্তিতে সহায়তা দেওয়া হয়।',
+    addressTitle: 'নিবন্ধিত কার্যালয়ের ঠিকানা',
+    addressValue: '১৬৯/১/এ/২, দোলাইর পাড়, (১০ তলা), জুরাইন, ঢাকা',
     channels: [
       {
         key: 'whatsapp',
@@ -754,6 +758,8 @@ const SUPPORT_CONTENT: Record<LandingLocale, SupportPageContent> = {
     hoursValue: 'Saturday – Thursday · 10:00 AM – 8:00 PM (Bangladesh Time)',
     hoursNote:
       'WhatsApp messages are typically answered within 30 minutes to 2 hours during support hours, with priority support on exam days.',
+    addressTitle: 'Registered Office Address',
+    addressValue: '169/1/A/2, Dholaipar (10th Floor), Jurain, Dhaka',
     channels: [
       {
         key: 'whatsapp',
@@ -850,6 +856,12 @@ export interface AboutPrinciple {
   body: string;
 }
 
+export interface AboutTeamMember {
+  name: string;
+  role: string;
+  image: string;
+}
+
 export interface AboutPageContent {
   badge: string;
   title: string;
@@ -864,9 +876,37 @@ export interface AboutPageContent {
   principlesHeading: string;
   principlesSubtitle: string;
   principles: AboutPrinciple[];
+  teamHeading: string;
+  teamSubtitle: string;
+  team: AboutTeamMember[];
   studioTitle: string;
   studioBody: string;
+  tradeLicenseLabel: string;
+  tradeLicenseNumber: string;
 }
+
+const MANAGEMENT_TEAM: AboutTeamMember[] = [
+  {
+    name: 'Saiful Rahman',
+    role: 'CEO',
+    image: '/team/saiful-rahman.png',
+  },
+  {
+    name: 'Imran Hossain',
+    role: 'Head of Growth',
+    image: '/team/imran-hossain.jpg',
+  },
+  {
+    name: 'Moinul Islam',
+    role: 'Engineering Lead',
+    image: '/team/moinul-islam.jpg',
+  },
+  {
+    name: 'Borhan Uddin Arman',
+    role: 'Developer',
+    image: '/team/borhan-uddin-arman.png',
+  },
+];
 
 const ABOUT_CONTENT: Record<LandingLocale, AboutPageContent> = {
   bn: {
@@ -930,9 +970,14 @@ const ABOUT_CONTENT: Record<LandingLocale, AboutPageContent> = {
         body: 'ব্যবহারকারীর ব্যক্তিগত ও দাপ্তরিক তথ্য নিরাপদ রাখা হয় এবং ডিরেক্টরি শেয়ারিংয়ের ওপর পূর্ণ নিয়ন্ত্রণ ব্যবহারকারীর হাতেই থাকে।',
       },
     ],
+    teamHeading: 'টিম',
+    teamSubtitle: 'ProAssist-এর পণ্য, প্রবৃদ্ধি এবং প্রযুক্তির নেতৃত্বে থাকা আমাদের টিম',
+    team: MANAGEMENT_TEAM,
     studioTitle: 'Bitnest Lab সম্পর্কে',
     studioBody:
       'ProAssist নিয়মিতভাবে Bitnest Lab দ্বারা ডিজাইন, ডেভেলপ ও রক্ষণাবেক্ষণ করা হয়। ব্যবহারকারীদের বাস্তব চাহিদা ও ফিডব্যাকের ভিত্তিতে প্ল্যাটফর্মটি প্রতিনিয়ত আরও সমৃদ্ধ করা হচ্ছে।',
+    tradeLicenseLabel: 'ট্রেড লাইসেন্স নং',
+    tradeLicenseNumber: 'TRAD/DSCC/020544/2026',
   },
   en: {
     badge: 'About ProAssist',
@@ -995,9 +1040,14 @@ const ABOUT_CONTENT: Record<LandingLocale, AboutPageContent> = {
         body: 'Personal information is safeguarded with strict access controls, and colleague directory visibility stays under your control.',
       },
     ],
+    teamHeading: 'Team',
+    teamSubtitle: 'The people leading product, growth, and engineering behind ProAssist',
+    team: MANAGEMENT_TEAM,
     studioTitle: 'Built by Bitnest Lab',
     studioBody:
       'ProAssist is designed, engineered, and maintained by Bitnest Lab, continuously evolving alongside feedback from officers across departments.',
+    tradeLicenseLabel: 'Trade License No',
+    tradeLicenseNumber: 'TRAD/DSCC/020544/2026',
   },
 };
 

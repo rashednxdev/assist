@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { CheckCircle2, Loader2, Lock, ShieldCheck } from 'lucide-react';
 import {
   PAYMENT_RETURN_PARAMS,
@@ -146,6 +147,69 @@ export function SslcommerzMethodCard({ sandbox }: { sandbox: boolean }) {
   );
 }
 
+export function CheckoutPolicyConsent({
+  checked,
+  disabled,
+  locale = 'bn',
+  onChange,
+  className,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  locale?: 'bn' | 'en';
+  onChange: (checked: boolean) => void;
+  className?: string;
+}) {
+  const linkClass = 'font-semibold text-[#1566b8] underline underline-offset-2 hover:text-[#0a2f5b]';
+  return (
+    <label className={`flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-slate-600 ${className ?? ''}`}>
+      <input
+        type="checkbox"
+        required
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+        className="mt-0.5 h-4 w-4 shrink-0 accent-[#1566b8]"
+      />
+      <span>
+        {locale === 'en' ? (
+          <>
+            I have read and agree to the{' '}
+            <Link href="/terms" target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className={linkClass}>
+              Terms &amp; Conditions
+            </Link>
+            ,{' '}
+            <Link href="/privacy-policy" target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className={linkClass}>
+              Privacy Policy
+            </Link>
+            , and{' '}
+            <Link href="/refund-policy" target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className={linkClass}>
+              Return &amp; Refund Policy
+            </Link>
+            .
+          </>
+        ) : (
+          <>
+            আমি{' '}
+            <Link href="/terms" target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className={linkClass}>
+              শর্তাবলী (Terms &amp; Conditions)
+            </Link>
+            ,{' '}
+            <Link href="/privacy-policy" target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className={linkClass}>
+              গোপনীয়তা নীতি (Privacy Policy)
+            </Link>{' '}
+            এবং{' '}
+            <Link href="/refund-policy" target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className={linkClass}>
+              রিটার্ন ও রিফান্ড নীতি (Return &amp; Refund Policy)
+            </Link>{' '}
+            পড়েছি এবং সম্মত আছি।
+          </>
+        )}
+      </span>
+    </label>
+  );
+}
+
 export function SslcommerzPayAside({
   total,
   checkout,
@@ -155,7 +219,7 @@ export function SslcommerzPayAside({
   checkout: ReturnType<typeof useSslcommerzCheckout>;
   onCancel: () => void;
 }) {
-  const [agreed, setAgreed] = useState(true);
+  const [agreed, setAgreed] = useState(false);
   const { busy, verifying, error, notice, start, config } = checkout;
   const unavailable = config != null && !config.enabled;
   return (
@@ -166,15 +230,12 @@ export function SslcommerzPayAside({
         <span className="text-2xl font-extrabold text-[#1566b8]">{formatBdt(total)}</span>
       </div>
 
-      <label className="mt-4 flex cursor-pointer items-start gap-2 text-xs text-slate-600">
-        <input
-          type="checkbox"
-          checked={agreed}
-          onChange={(e) => setAgreed(e.target.checked)}
-          className="mt-0.5 accent-[#1566b8]"
-        />
-        <span>আমি অর্ডারের বিবরণ যাচাই করেছি এবং পেমেন্টে সম্মত।</span>
-      </label>
+      <CheckoutPolicyConsent
+        checked={agreed}
+        disabled={busy || verifying}
+        onChange={setAgreed}
+        className="mt-4 rounded-xl border border-[#d7e4ee] bg-[#f8fbff] p-3"
+      />
 
       {verifying ? (
         <Alert variant="info" className="mt-4">

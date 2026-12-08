@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { FileText, Loader2, Lock, Minus, Plus, ShieldCheck, X } from 'lucide-react';
 import { salaryBillPackPrice, salaryBillUnitRate, type SalaryBillPriceRange } from '@ibas/shared-types';
+import { CheckoutPolicyConsent } from '@/components/billing/sslcommerz-checkout';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { localNum, localTaka, salaryCopy, type SalaryLocale } from '@/lib/salary-i18n';
@@ -44,12 +45,13 @@ export function SalaryBillPackPayDialog({
   const [count, setCount] = useState('1');
   const needConfirm = Boolean(confirmText?.trim());
   const [accepted, setAccepted] = useState(false);
+  const [policyAccepted, setPolicyAccepted] = useState(false);
   const bills = Number(count);
   const valid = Number.isInteger(bills) && bills >= 1 && bills <= max;
   const price = valid ? salaryBillPackPrice(sorted, bills) : null;
   const unitRate = valid ? salaryBillUnitRate(sorted, bills) : null;
   const activeRange = valid ? sorted.find((r) => bills >= r.from && bills <= r.to) : undefined;
-  const blocked = needConfirm && !accepted;
+  const blocked = !policyAccepted || (needConfirm && !accepted);
 
   function step(delta: number) {
     const next = Math.min(max, Math.max(1, (valid ? bills : 0) + delta));
@@ -174,6 +176,14 @@ export function SalaryBillPackPayDialog({
               <span className="font-medium leading-relaxed">{confirmText}</span>
             </label>
           ) : null}
+
+          <CheckoutPolicyConsent
+            checked={policyAccepted}
+            disabled={busy}
+            locale={locale}
+            onChange={setPolicyAccepted}
+            className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-3"
+          />
 
           <p className="flex items-start gap-2 text-xs text-slate-600">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />

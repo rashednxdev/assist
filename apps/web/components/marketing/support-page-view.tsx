@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
+  MapPin,
   MessageCircle,
   MessageSquareText,
   Phone,
@@ -111,12 +112,24 @@ function SupportInner({ locale }: { locale: LandingLocale }) {
       </section>
 
       <section className="grid gap-12 border-b border-slate-200 py-14 lg:grid-cols-[1fr_1.25fr] lg:items-start">
-        <div className="border-l-[3px] border-[#2bb5d8] pl-5">
-          <h2 className="text-lg font-bold tracking-tight text-[#0a2f5b]">
-            {content.hoursTitle}
-          </h2>
-          <p className="mt-2.5 text-base font-semibold text-[#1566b8]">{content.hoursValue}</p>
-          <p className="mt-3 text-[15px] leading-7 text-slate-600">{content.hoursNote}</p>
+        <div className="space-y-8">
+          <div className="border-l-[3px] border-[#2bb5d8] pl-5">
+            <h2 className="text-lg font-bold tracking-tight text-[#0a2f5b]">
+              {content.hoursTitle}
+            </h2>
+            <p className="mt-2.5 text-base font-semibold text-[#1566b8]">{content.hoursValue}</p>
+            <p className="mt-3 text-[15px] leading-7 text-slate-600">{content.hoursNote}</p>
+          </div>
+
+          <div className="border-l-[3px] border-[#1566b8] pl-5">
+            <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight text-[#0a2f5b]">
+              <MapPin className="h-4 w-4 shrink-0 text-[#1566b8]" />
+              {content.addressTitle}
+            </h2>
+            <p className="mt-2 text-[15px] font-medium leading-7 text-slate-700">
+              {content.addressValue}
+            </p>
+          </div>
         </div>
 
         <div>

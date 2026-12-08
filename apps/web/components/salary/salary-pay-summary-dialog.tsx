@@ -2,8 +2,9 @@
 
 import { useState } from 'react';
 import { CreditCard, Loader2, Lock, ShieldCheck, X } from 'lucide-react';
+import { CheckoutPolicyConsent } from '@/components/billing/sslcommerz-checkout';
 import { Button } from '@/components/ui/button';
-import type { SalaryCopy } from '@/lib/salary-i18n';
+import type { SalaryCopy, SalaryLocale } from '@/lib/salary-i18n';
 
 export interface PaySummaryRow {
   label: string;
@@ -12,6 +13,7 @@ export interface PaySummaryRow {
 
 /** Employee information and the charge, shown before sending the user to SSLCommerz. */
 export function SalaryPaySummaryDialog({
+  locale = 'bn',
   t,
   title,
   document,
@@ -23,6 +25,7 @@ export function SalaryPaySummaryDialog({
   onCancel,
   onProceed,
 }: {
+  locale?: SalaryLocale;
   t: SalaryCopy;
   title?: string;
   /** What is being bought, e.g. "T.R. Form 13". */
@@ -39,7 +42,8 @@ export function SalaryPaySummaryDialog({
 }) {
   const needConfirm = Boolean(confirmText?.trim());
   const [accepted, setAccepted] = useState(false);
-  const blocked = needConfirm && !accepted;
+  const [policyAccepted, setPolicyAccepted] = useState(false);
+  const blocked = !policyAccepted || (needConfirm && !accepted);
 
   return (
     <div
@@ -105,6 +109,14 @@ export function SalaryPaySummaryDialog({
               <span className="font-medium leading-relaxed">{confirmText}</span>
             </label>
           ) : null}
+
+          <CheckoutPolicyConsent
+            checked={policyAccepted}
+            disabled={busy}
+            locale={locale}
+            onChange={setPolicyAccepted}
+            className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-3"
+          />
 
           <p className="flex items-start gap-2 text-xs text-slate-600">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />

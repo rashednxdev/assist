@@ -82,11 +82,47 @@ function AboutInner({ locale }: { locale: LandingLocale }) {
         </div>
       </section>
 
+      <section className="border-b border-slate-200 py-14">
+        <h2 className="text-xl font-bold tracking-tight text-[#0a2f5b] sm:text-2xl">
+          {content.teamHeading}
+        </h2>
+        <p className="mt-1.5 text-sm text-slate-500">{content.teamSubtitle}</p>
+
+        <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          {content.team.map((member) => (
+            <article
+              key={member.name}
+              className="group overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:border-[#1566b8]/40 hover:shadow-md"
+            >
+              <div className="aspect-square w-full overflow-hidden bg-gradient-to-b from-[#f3f7fb] to-[#e6eff8]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={member.image}
+                  alt={`${member.name} — ${member.role}`}
+                  loading="lazy"
+                  className="h-full w-full object-cover object-top transition duration-300 group-hover:scale-[1.03]"
+                />
+              </div>
+              <div className="p-4">
+                <h3 className="text-base font-bold text-[#0a2f5b]">{member.name}</h3>
+                <p className="mt-0.5 text-xs font-semibold uppercase tracking-[0.06em] text-[#1566b8]">
+                  {member.role}
+                </p>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
       <section className="grid gap-8 pt-14 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-16">
         <h2 className="text-lg font-bold tracking-tight text-[#0a2f5b]">{content.studioTitle}</h2>
-        <p className="border-l-[3px] border-[#1566b8] pl-5 text-[15px] leading-7 text-slate-600">
-          {content.studioBody}
-        </p>
+        <div className="space-y-4 border-l-[3px] border-[#1566b8] pl-5">
+          <p className="text-[15px] leading-7 text-slate-600">{content.studioBody}</p>
+          <p className="text-sm font-semibold text-[#0a2f5b]">
+            <span className="text-slate-500">{content.tradeLicenseLabel}:</span>{' '}
+            <span className="font-mono tracking-tight">{content.tradeLicenseNumber}</span>
+          </p>
+        </div>
       </section>
     </div>
   );

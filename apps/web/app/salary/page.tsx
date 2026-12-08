@@ -2018,6 +2018,7 @@ export default function SalaryOn2026Page() {
 
       {paySummary && arrearResult && grade ? (
         <SalaryPaySummaryDialog
+          locale={locale}
           t={t}
           document={paySummary.kind === 'arrears_pdf' ? t.billTitle : `T.R. Form ${num(trFormNo)}`}
           rows={[

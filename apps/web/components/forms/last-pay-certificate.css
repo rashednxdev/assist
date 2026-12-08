@@ -21,7 +21,8 @@
 .lpc-head {
   position: relative;
   text-align: center;
-  margin-bottom: 2mm;
+  margin-bottom: 1mm;
+  padding-top: 8mm;
 }
 
 .lpc-nid {
@@ -42,12 +43,15 @@
 }
 
 .lpc-kicker {
-  font-size: 10.8pt;
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 9.6pt;
 }
 
 .lpc-title {
-  margin: 0.5mm 0 0;
-  font-size: 15.6pt;
+  margin: 0;
+  font-size: 13pt;
   font-weight: 700;
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -75,20 +79,39 @@
   flex-wrap: nowrap;
   align-items: baseline;
   gap: 0 1.2mm;
+  min-width: 0;
 }
 
 .lpc-line + .lpc-line,
 .lpc-pair + .lpc-line,
-.lpc-line + .lpc-pair {
+.lpc-line + .lpc-pair,
+.lpc-line + .lpc-flow,
+.lpc-flow + .lpc-flow {
   margin-top: 0.6mm;
 }
 
+.lpc-flow {
+  line-height: 1.35;
+}
+
+.lpc-flow .lpc-fill,
+.lpc-words {
+  display: inline-block;
+  width: auto;
+  min-width: 8mm;
+  max-width: 100%;
+  vertical-align: baseline;
+  border-bottom: 1px dotted #000;
+  font-weight: 600;
+}
+
 .lpc-fill {
-  flex: 1 1 18mm;
-  min-width: 12mm;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 4mm;
   border-bottom: 1px dotted #000;
   min-height: 3.4mm;
-  padding: 0 0.6mm;
+  padding: 0 0.4mm;
   font-weight: 600;
 }
 
@@ -98,9 +121,73 @@
 
 .lpc-grid2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  column-gap: 4mm;
-  row-gap: 0.5mm;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 3mm;
+  row-gap: 0.3mm;
+}
+
+.lpc-band {
+  display: flex;
+  align-items: stretch;
+  gap: 2mm;
+  margin-top: 1.4mm;
+}
+
+.lpc-band-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.lpc-band .lpc-sec:first-child {
+  margin-top: 0;
+}
+
+.lpc-ledger {
+  flex: 0 0 42mm;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-sizing: border-box;
+  border: 1px solid #000;
+  padding: 1mm 1.4mm;
+  font-size: inherit;
+  line-height: 1.25;
+}
+
+.lpc-ledger-title {
+  text-align: center;
+}
+
+.lpc-ledger-row {
+  white-space: nowrap;
+}
+
+.lpc-ledger-rule {
+  border-top: 1px solid #000;
+  margin-top: 0.8mm;
+}
+
+.lpc-fixed {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.lpc-continued {
+  margin: 0.4mm 0 0;
+  text-align: right;
+  font-size: 8.4pt;
+}
+
+.lpc-memo {
+  margin-top: 1.5mm;
+  font-size: 9pt;
+}
+
+.lpc-memo-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 4mm;
 }
 
 .lpc-table {
@@ -160,17 +247,21 @@
 .lpc-service {
   width: 100%;
   margin-bottom: 1mm;
-  font-size: 8pt;
+  font-size: 11pt;
 }
 
 .lpc-service td {
   height: 63.5mm;
-  vertical-align: bottom;
+  vertical-align: top;
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 
 .lpc-service th {
   text-align: center;
   vertical-align: middle;
+  height: auto;
+  font-size: 8pt;
 }
 
 .lpc-service td {
@@ -178,7 +269,65 @@
 }
 
 .lpc-service td:first-child {
-  text-align: left;
+  text-align: center;
+}
+
+.lpc-service th:nth-child(1),
+.lpc-service td:nth-child(1),
+.lpc-service th:nth-child(2),
+.lpc-service td:nth-child(2) {
+  width: 14mm;
+}
+
+.lpc-service th:nth-child(3),
+.lpc-service td:nth-child(3) {
+  width: 26mm;
+}
+
+.lpc-service th:nth-child(6),
+.lpc-service td:nth-child(6) {
+  width: 17mm;
+}
+
+.lpc-service th:nth-child(7),
+.lpc-service td:nth-child(7) {
+  width: 42mm;
+}
+
+.lpc-service th:nth-child(8),
+.lpc-service td:nth-child(8) {
+  width: 9mm;
+}
+
+.lpc-rise {
+  position: relative;
+  padding: 0;
+}
+
+.lpc-rise span {
+  position: absolute;
+  top: 1mm;
+  left: 4.8mm;
+  display: inline-block;
+  max-width: 58mm;
+  overflow: hidden;
+  white-space: nowrap;
+  line-height: 1.15;
+  transform: rotate(90deg);
+  transform-origin: left top;
+}
+
+.lpc-stack {
+  padding-top: 1mm;
+}
+
+.lpc-slot {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 8mm;
+  line-height: 1.2;
+  text-align: center;
 }
 
 .lpc-table td.left {
@@ -206,6 +355,51 @@
 
 .lpc-preview-scale {
   transform-origin: top center;
+}
+
+.lpc-line + .lpc-reg-anchor {
+  margin-top: 0.6mm;
+}
+
+.lpc-reg-anchor {
+  position: relative;
+}
+
+.lpc-sheet .lpc-reg {
+  position: absolute;
+  left: calc(2.6mm - 33.9mm);
+  top: 0;
+  width: 25.6mm;
+  max-width: 25.6mm;
+  border-collapse: collapse;
+  background: #fff;
+  font-size: 7.5pt;
+  line-height: 1.1;
+  z-index: 2;
+  table-layout: fixed;
+}
+
+.lpc-reg th,
+.lpc-reg td {
+  border: 1px solid #000;
+  padding: 0.3mm 0.6mm;
+  vertical-align: middle;
+}
+
+.lpc-reg th {
+  background: #bfbfbf;
+  text-align: center;
+  font-weight: 700;
+}
+
+.lpc-reg td {
+  height: 4.6mm;
+  font-weight: 600;
+}
+
+.lpc-reg td:first-child {
+  width: 46%;
+  white-space: nowrap;
 }
 
 @media screen {

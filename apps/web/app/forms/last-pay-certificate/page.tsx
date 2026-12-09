@@ -11,6 +11,7 @@ import {
   emptyLastPayCertificate,
   formatNid,
   ledgerFundFields,
+  ledgerMoneyDigits,
   fiscalYearOptions,
   ledgerMonthLabels,
   type LastPayCertificateData,
@@ -981,7 +982,7 @@ export default function LastPayCertificatePage() {
 
               <Block title="৫। ভবিষ্য তহবিল" anchor="5" onOpen={scrollAnchor} open>
                 <Field
-                  label="অর্থবছর"
+                  label="অর্থবছর (লেজার কার্ড)"
                   spot="ledgerYear"
                   kind="select"
                   value={data.ledgerYear}
@@ -999,7 +1000,7 @@ export default function LastPayCertificatePage() {
                         spot={`ledger-${i}`}
                         value={data.ledgerAmounts[i] ?? ''}
                         onFocus={() => fillLedgerTo(i)}
-                        onChange={(v) => setLedger(i, moneyDigits(v))}
+                        onChange={(v) => setLedger(i, ledgerMoneyDigits(v))}
                         className="lpc-cell lpc-cell-amt"
                       />
                     </label>

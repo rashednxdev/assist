@@ -192,6 +192,7 @@ export const ADDRESSEE_OFFICES = [
   ['ডিসিএ', 'ডিভিশনাল কন্ট্রোলার অব একাউন্টস্'],
   ['ডিএএফও', 'ডিস্ট্রিক্ট একাউন্টস্ এন্ড ফিন্যান্স অফিসার'],
   ['ইউএও', 'উপজেলা হিসাবরক্ষণ কর্মকর্তা'],
+  ['এএন্ডএও', 'নিরীক্ষা ও হিসাবরক্ষণ কর্মকর্তা'],
 ] as const;
 
 export function addresseeTitle(code: string): string {
@@ -381,16 +382,63 @@ function takaMark(value: string): string {
   return `${bnMoneyText(ascii)}/-`;
 }
 
+function asciiMoney(raw: string): string {
+  return raw.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
+}
+
+/** One amount: digits and a single decimal of at most two places. */
+function ledgerPart(raw: string): string {
+  const ascii = raw.replace(/[^\d.]/g, '');
+  const dot = ascii.indexOf('.');
+  if (dot < 0) return ascii;
+  return `${ascii.slice(0, dot)}.${ascii.slice(dot + 1).replace(/\./g, '').slice(0, 2)}`;
+}
+
+/** Ledger month text. One plus may stand between two amounts, as in `১০০+৫০`. */
+export function ledgerMoneyDigits(raw: string): string {
+  const ascii = asciiMoney(raw).replace(/[^\d.+]/g, '');
+  const plus = ascii.indexOf('+');
+  let text = plus < 0 ? ledgerPart(ascii) : `${ledgerPart(ascii.slice(0, plus))}+${ledgerPart((ascii.slice(plus + 1).split('+')[0] ?? ''))}`;
+  if (text.startsWith('+')) text = ledgerPart(text.slice(1));
+  return bnMoneyText(text);
+}
+
+function ledgerPieces(value: string): string[] {
+  return asciiMoney(ledgerMoneyDigits(value))
+    .split('+')
+    .filter((part) => amountNumber(part) != null);
+}
+
+function ledgerHasMoney(value: string): boolean {
+  return ledgerPieces(value).length > 0;
+}
+
+function ledgerSumNumber(value: string): number {
+  return ledgerPieces(value).reduce((sum, part) => sum + (amountNumber(part) ?? 0), 0);
+}
+
+function ledgerSheetAmount(value: string): string {
+  if (!ledgerHasMoney(value)) return '';
+  return `${ledgerMoneyDigits(value)}/-`;
+}
+
+/** Monthly rate is the last filled month, and only the amount before a plus. */
+function premiumFromLedger(value: string): string {
+  const head = asciiMoney(ledgerMoneyDigits(value)).split('+')[0] ?? '';
+  if (amountNumber(head) == null) return '';
+  return bnMoneyText(head);
+}
+
 /** Sum of the filled ledger span, in Bangla digits. Blank when every month is empty. */
 export function ledgerTotalText(amounts: string[]): string {
-  const first = amounts.findIndex((amount) => takaMark(amount));
+  const first = amounts.findIndex((amount) => ledgerHasMoney(amount));
   if (first < 0) return '';
   let last = -1;
   amounts.forEach((amount, i) => {
-    if (takaMark(amount)) last = i;
+    if (ledgerHasMoney(amount)) last = i;
   });
   if (last < first) return '';
-  const total = amounts.slice(first, last + 1).reduce((sum, amount) => sum + (amountNumber(amount) ?? 0), 0);
+  const total = amounts.slice(first, last + 1).reduce((sum, amount) => sum + ledgerSumNumber(amount), 0);
   const rounded = Math.round((total + Number.EPSILON) * 100) / 100;
   const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/\.?0+$/, '');
   return bnMoneyText(text);
@@ -480,15 +528,15 @@ export function ledgerMonthLabels(fiscalYear: string): string[] {
 /** Provident-fund fields that follow the ledger. Closing year is the fiscal year's first year. */
 export function ledgerFundFields(fiscalYear: string, amounts: string[]) {
   const [from = '', to = ''] = fiscalYear.split('-');
-  const first = amounts.findIndex((amount) => takaMark(amount));
+  const first = amounts.findIndex((amount) => ledgerHasMoney(amount));
   let last = -1;
   amounts.forEach((amount, i) => {
-    if (takaMark(amount)) last = i;
+    if (ledgerHasMoney(amount)) last = i;
   });
   const yearOf = (index: number) => (index < 6 ? from : to);
   const filled = first >= 0 && last >= first;
   return {
-    premiumRate: filled ? (amounts[last] ?? '') : '',
+    premiumRate: filled ? premiumFromLedger(amounts[last] ?? '') : '',
     balanceYear: from,
     intFromYear: filled ? yearOf(first) : '',
     intFromMonth: filled ? (LEDGER_MONTH_NAMES[first] ?? '') : '',
@@ -586,10 +634,10 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
             <div className="lpc-ledger-title" data-lpc-spot="ledgerYear">লেজার কার্ড ({ledgerYear.replace('-', '- ')})</div>
             {(() => {
               const amounts = data.ledgerAmounts;
-              const first = amounts.findIndex((amount) => takaMark(amount));
+              const first = amounts.findIndex((amount) => ledgerHasMoney(amount));
               let last = -1;
               amounts.forEach((amount, i) => {
-                if (takaMark(amount)) last = i;
+                if (ledgerHasMoney(amount)) last = i;
               });
               if (first < 0 || last < first) return null;
               const shown = amounts.slice(first, last + 1);
@@ -599,7 +647,7 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
                   {ledgerMonths.slice(first, last + 1).map((month, i) => (
                     <div key={month} className="lpc-ledger-row" data-lpc-spot={`ledger-${first + i}`}>
                       <span>{bnNum(String(first + i + 1))}. {month} =</span>
-                      <span className="lpc-ledger-amt">{takaMark(shown[i] ?? '')}</span>
+                      <span className="lpc-ledger-amt">{ledgerSheetAmount(shown[i] ?? '')}</span>
                     </div>
                   ))}
                   <div className="lpc-ledger-row lpc-ledger-total">

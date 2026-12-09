@@ -349,6 +349,20 @@ function bnNum(value: string): string {
   return value.replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)] ?? d);
 }
 
+/** 10 digits as ৩ ৩ ৪, 17 digits as ৪ ৩ ৩ ৩ ৪. Other lengths stay ungrouped. */
+export function formatNid(raw: string): string {
+  const digits = raw.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d))).replace(/\D/g, '').slice(0, 17);
+  const groups = digits.length === 17 ? [4, 3, 3, 3, 4] : digits.length === 10 ? [3, 3, 4] : null;
+  if (!groups) return bnNum(digits);
+  let index = 0;
+  const parts = groups.map((size) => {
+    const part = digits.slice(index, index + size);
+    index += size;
+    return part;
+  });
+  return bnNum(parts.join(' '));
+}
+
 function V({ value }: { value: string }) {
   return <span className="lpc-fill">{value ? bnNum(value) : '\u00a0'}</span>;
 }
@@ -444,17 +458,17 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
   return (
     <div className="lpc-sheet salary-tr-form">
       <section className="tr-page lpc-page">
-        <header className="lpc-head">
+        <header className="lpc-head" data-lpc-anchor="0">
           <div className="lpc-kicker">ফরম নং-এটিসি ৫ (ক)</div>
           <div className="lpc-nid">
-            <div>জাতীয় পরিচয়পত্র নম্বরঃ <V value={data.nid} /></div>
+            <div className="lpc-nid-line">জাতীয় পরিচয়পত্র নম্বরঃ <span className="lpc-fill lpc-nid-no">{formatNid(data.nid) || '\u00a0'}</span></div>
             <div>ভেরিফিকেশন নম্বরঃ <V value={data.verificationNo} /></div>
           </div>
           <h1 className="lpc-title">শেষ বেতনের প্রত্যয়ন পত্র</h1>
           <p className="lpc-sub">[অডিট কোড-এর এপেন্ডিক্স ৩-এর ৫ম অনুচ্ছেদ দ্রষ্টব্য]</p>
         </header>
 
-        <div className="lpc-sec">
+        <div className="lpc-sec" data-lpc-anchor="1">
           <div className="lpc-no">১|</div>
           <div>
             <Line>জনাব/বেগম <V value={data.name} /></Line>
@@ -473,7 +487,7 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
 
         <div className="lpc-band">
           <div className="lpc-band-main">
-            <div className="lpc-sec">
+            <div className="lpc-sec" data-lpc-anchor="2">
               <div className="lpc-no">২|</div>
               <div>
                 <Line>তাহাকে খ্রি: <V value={data.paidThrough} /> তারিখ পর্যন্ত নিম্নবর্ণিত বেতন-ভাতাদি পরিশোধ করা হইয়াছেঃ</Line>
@@ -492,7 +506,7 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
               </div>
             </div>
 
-            <div className="lpc-sec">
+            <div className="lpc-sec" data-lpc-anchor="3">
               <div className="lpc-no">৩|</div>
               <div>
                 <div>কর্তনসমূহের বিবরণঃ</div>
@@ -511,7 +525,7 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
               </div>
             </div>
 
-            <div className="lpc-sec">
+            <div className="lpc-sec" data-lpc-anchor="4">
               <div className="lpc-no">৪|</div>
               <div>
                 <div>তাহাকে নিম্ন বর্ণিত ছুটির বেতন প্রদান করা হইয়াছেঃ প্রযোজ্য নহে।</div>
@@ -520,7 +534,7 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
               </div>
             </div>
           </div>
-          <aside className="lpc-ledger">
+          <aside className="lpc-ledger" data-lpc-anchor="ledger">
             <div className="lpc-ledger-title">লেজার কার্ড ({ledgerYear.replace('-', '- ')})</div>
             {(() => {
               const amounts = data.ledgerAmounts;
@@ -554,7 +568,7 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
           </aside>
         </div>
 
-        <div className="lpc-sec">
+        <div className="lpc-sec" data-lpc-anchor="5">
           <div className="lpc-no">৫|</div>
           <div>
             <div>ভবিষ্য তহবিলের হিসাব সংক্রান্ত বিবরণঃ</div>
@@ -599,7 +613,7 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
           </div>
         </div>
 
-        <div className="lpc-sec">
+        <div className="lpc-sec" data-lpc-anchor="6">
           <div className="lpc-no">৬|</div>
           <div>
             <div>গৃহনির্মাণ অগ্রিমের বিবরণঃ</div>
@@ -618,7 +632,7 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
       </section>
 
       <section className="tr-page lpc-page lpc-page-2">
-        <div className="lpc-sec">
+        <div className="lpc-sec" data-lpc-anchor="7">
           <div className="lpc-no">৭|</div>
           <div>
             <div>মোটর কার/মোটর সাইকেল/বাই সাইকেল অগ্রিমের বিবরণঃ সুদমুক্ত</div>
@@ -634,7 +648,7 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
           </div>
         </div>
 
-        <div className="lpc-sec">
+        <div className="lpc-sec" data-lpc-anchor="8">
           <div className="lpc-no">৮।</div>
           <div>
             <Line>ভ্রমণ ভাতা/দৈনিক ভাতা বাবদ প্রদত্ত অগ্রিম টাকা <Tk value={data.welfareAmount} /></Line>
@@ -642,7 +656,7 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
           </div>
         </div>
 
-        <div className="lpc-sec">
+        <div className="lpc-sec" data-lpc-anchor="9">
           <div className="lpc-no">৯।</div>
           <div>
             <Line>অগ্রিম বেতন টাকা <Tk value={data.advancePay} /> প্রযোজ্য নহে। (কথায়) <V value={takaSentence(data.advancePay)} /></Line>
@@ -650,7 +664,7 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
           </div>
         </div>
 
-        <div className="lpc-sec">
+        <div className="lpc-sec" data-lpc-anchor="10">
           <div className="lpc-no">১০।</div>
           <div>
             <Line>খ্রি: <V value={data.leaveFrom} /> হতে খ্রি: <V value={data.leaveUpto} /> তারিখ পর্যন্ত তাহার প্রাপ্য ছুটির বিবরণঃ</Line>
@@ -659,7 +673,7 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
           </div>
         </div>
 
-        <div className="lpc-sec">
+        <div className="lpc-sec" data-lpc-anchor="11">
           <div className="lpc-no">১১|</div>
           <div>
             <div>অননুমোদিত ছুটির বিবরণ প্রযোজ্য নহে।</div>
@@ -667,7 +681,7 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
           </div>
         </div>
 
-        <div className="lpc-sec">
+        <div className="lpc-sec" data-lpc-anchor="12">
           <div className="lpc-no">১২|</div>
           <div>
             <div>চাকুরির বিবরণীঃ</div>

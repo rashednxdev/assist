@@ -9,6 +9,7 @@ import {
   LastPayCertificateSheet,
   ADDRESSEE_OFFICES,
   emptyLastPayCertificate,
+  formatNid,
   fiscalYearOptions,
   ledgerMonthLabels,
   type LastPayCertificateData,
@@ -398,6 +399,7 @@ function Field({
   options = [],
   max,
   wide = false,
+  className = '',
 }: {
   label: string;
   value: string;
@@ -406,10 +408,12 @@ function Field({
   options?: string[];
   max?: string;
   wide?: boolean;
+  className?: string;
 }) {
   const suggest = useFieldSuggest(label);
   const box = [
     'lpc-field',
+    className,
     wide ? 'lpc-span' : '',
     kind === 'locked' ? 'is-locked' : '',
     kind === 'date' ? 'lpc-field-date' : '',
@@ -526,14 +530,29 @@ function ScaledPreview({ children }: { children: ReactNode }) {
 function Block({
   title,
   open,
+  anchor,
+  onOpen,
   children,
 }: {
   title: string;
   open?: boolean;
+  anchor: string;
+  onOpen: (anchor: string) => void;
   children: ReactNode;
 }) {
+  const ready = useRef(false);
+  useEffect(() => {
+    ready.current = true;
+  }, []);
   return (
-    <details open={open} className="lpc-block">
+    <details
+      open={open}
+      className="lpc-block"
+      onToggle={(event) => {
+        if (!ready.current || !event.currentTarget.open) return;
+        onOpen(anchor);
+      }}
+    >
       <summary>{title}</summary>
       <div className="lpc-grid">{children}</div>
     </details>
@@ -574,6 +593,17 @@ export default function LastPayCertificatePage() {
   useEffect(() => {
     setToday(todayIso());
   }, []);
+
+  function scrollAnchor(anchor: string) {
+    const container = sheetRef.current;
+    if (!container) return;
+    const target = container.querySelector<HTMLElement>(`[data-lpc-anchor="${anchor}"]`);
+    if (!target) return;
+    const view = container.getBoundingClientRect();
+    const box = target.getBoundingClientRect();
+    const delta = box.top + box.height / 2 - (view.top + view.height / 2);
+    container.scrollTo({ top: container.scrollTop + delta, behavior: 'smooth' });
+  }
   const payManual = useRef<Set<string>>(new Set());
   const scaleManual = useRef<Set<string>>(new Set());
   const dateManual = useRef<Set<string>>(new Set());
@@ -728,27 +758,40 @@ export default function LastPayCertificatePage() {
   return (
     <SuggestContext.Provider value={suggestions}>
     <div className="flex h-dvh min-h-0 flex-col overflow-hidden px-4 py-4 sm:px-6">
-      <div className="flex shrink-0 flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold text-[#1566b8]">ফরম নং-এটিসি ৫ (ক)</p>
-          <h1 className="text-2xl font-bold text-[#0a2f5b]">শেষ বেতনের প্রত্যয়ন পত্র</h1>
-          <p className="mt-1 text-sm text-slate-600">পাতা ১ ও ২ আলাদা লক। ডাউনলোড Nikosh ফন্টে রেফারেন্স ফরমের মতো দুই পাতার PDF দেয়।</p>
-        </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <Button type="button" variant="outline" className="gap-2" onClick={() => setPreview((v) => !v)}>
-            <Eye className="h-4 w-4" />
-            {preview ? 'প্রিভিউ লুকান' : 'লাইভ প্রিভিউ'}
-          </Button>
-          <Button type="button" className="gap-2 bg-[#1566b8] hover:bg-[#0f5294]" disabled={busy} onClick={() => void download()}>
-            <Download className="h-4 w-4" />
-            {busy ? 'PDF তৈরি হচ্ছে…' : 'PDF ডাউনলোড'}
-          </Button>
-        </div>
-      </div>
       {error ? <p className="text-sm text-rose-700">{error}</p> : null}
 
-      <div className={`mt-4 grid min-h-0 min-w-0 flex-1 gap-6 ${preview ? 'grid-rows-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,420px)_minmax(0,1fr)] xl:grid-rows-1' : ''}`}>
-        <form className="lpc-form flex min-h-0 min-w-0 flex-col overflow-hidden" autoComplete="on" onSubmit={(e) => e.preventDefault()} onKeyDown={onFormKeyDown}>
+      <div className={`grid min-h-0 min-w-0 flex-1 gap-x-6 gap-y-3 ${preview ? 'grid-rows-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] xl:grid-cols-[minmax(0,420px)_minmax(0,1fr)] xl:grid-rows-[auto_minmax(0,1fr)]' : 'grid-rows-[auto_minmax(0,1fr)]'}`}>
+        <div className={`lpc-screen-title self-center ${preview ? '' : 'flex items-center justify-between gap-3 text-left'}`}>
+          <div className={preview ? '' : 'min-w-0 flex-1 text-center'}>
+            <p>ফরম নং-এটিসি ৫ (ক)</p>
+            <h1>শেষ বেতনের প্রত্যয়ন পত্র</h1>
+          </div>
+          {preview ? null : (
+            <div className="flex shrink-0 flex-wrap justify-end gap-2">
+              <Button type="button" variant="outline" className="gap-2" onClick={() => setPreview((v) => !v)}>
+                <Eye className="h-4 w-4" />
+                Live preview
+              </Button>
+              <Button type="button" className="gap-2 bg-[#1566b8] hover:bg-[#0f5294]" disabled={busy} onClick={() => void download()}>
+                <Download className="h-4 w-4" />
+                {busy ? 'Preparing PDF…' : 'Download PDF'}
+              </Button>
+            </div>
+          )}
+        </div>
+        {preview ? (
+          <div className="order-3 flex items-center justify-center gap-2 self-center xl:order-none">
+            <Button type="button" variant="outline" className="gap-2" onClick={() => setPreview((v) => !v)}>
+              <Eye className="h-4 w-4" />
+              Hide preview
+            </Button>
+            <Button type="button" className="gap-2 bg-[#1566b8] hover:bg-[#0f5294]" disabled={busy} onClick={() => void download()}>
+              <Download className="h-4 w-4" />
+              {busy ? 'Preparing PDF…' : 'Download PDF'}
+            </Button>
+          </div>
+        ) : null}
+        <form className={`lpc-form flex min-h-0 min-w-0 flex-col overflow-hidden ${preview ? 'order-2 xl:order-none' : ''}`} autoComplete="on" onSubmit={(e) => e.preventDefault()} onKeyDown={onFormKeyDown}>
           <div className="grid shrink-0 grid-cols-2 gap-2">
             <button
               type="button"
@@ -769,16 +812,16 @@ export default function LastPayCertificatePage() {
           <div className="lpc-blocks mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
           {sheetPage === 1 ? (
             <>
-              <Block title="০। প্রাথমিক তথ্য" open>
-                <Field label="জাতীয় পরিচয় পত্র নম্বর" value={data.nid} onChange={(v) => set('nid', nidDigits(v))} />
+              <Block title="০। প্রাথমিক তথ্য" anchor="0" onOpen={scrollAnchor} open>
+                <Field className="lpc-field-nid" label="জাতীয় পরিচয় পত্র নম্বর" value={formatNid(data.nid)} onChange={(v) => set('nid', nidDigits(v))} />
                 {data.nid && !nidLengthOk(data.nid) ? (
                   <p className="lpc-hint lpc-span">জাতীয় পরিচয়পত্র ১০ অথবা ১৭ সংখ্যার হতে হবে।</p>
                 ) : null}
                 <Field label="ভেরিফিকেশন নম্বর" value={data.verificationNo} onChange={(v) => set('verificationNo', v)} />
                 <div className="lpc-span overflow-x-auto">
-                  <table className="w-full border-collapse text-[12px] leading-tight">
+                  <table className="w-full border-collapse text-[13px] leading-tight">
                     <thead>
-                      <tr className="bg-slate-50 text-left text-[11px] text-slate-600">
+                      <tr className="bg-slate-50 text-left text-[12px] text-slate-600">
                         <th className="border border-slate-200 px-1.5 py-1 font-semibold">রেজিষ্টার</th>
                         <th className="border border-slate-200 px-1.5 py-1 font-semibold">ভলিয়ম</th>
                         <th className="border border-slate-200 px-1.5 py-1 font-semibold">পেজ</th>
@@ -816,7 +859,7 @@ export default function LastPayCertificatePage() {
                 </div>
               </Block>
 
-              <Block title="১। বদলী সংক্রান্ত তথ্য" open>
+              <Block title="১। বদলী সংক্রান্ত তথ্য" anchor="1" onOpen={scrollAnchor} open>
                 <Field wide label="জনাব/বেগম" value={data.name} onChange={(v) => set('name', v)} />
                 <Field label="ক. বদলীর আদেশ নম্বর" value={data.order} onChange={(v) => set('order', v)} />
                 <Field label="ক. বদলীর তারিখ" kind="date" value={data.orderDate} onChange={(v) => set('orderDate', v)} />
@@ -833,7 +876,7 @@ export default function LastPayCertificatePage() {
                 />
               </Block>
 
-              <Block title="২। পরিশোধিত বেতন-ভাতা">
+              <Block title="২। পরিশোধিত বেতন-ভাতা" anchor="2" onOpen={scrollAnchor}>
                 <Field label="তারিখ পর্যন্ত" kind="date" value={data.paidThrough} onChange={(v) => set('paidThrough', monthEnd(v))} />
                 <Field label="ক. (৩১১১১০১) মূল বেতন" kind="money" value={data.basic} onChange={(v) => set('basic', v)} />
                 <Field label="খ. (৩১১১৩৫২) বিশেষ সুবিধা" kind="money" value={data.special} onChange={(v) => set('special', v)} />
@@ -852,7 +895,7 @@ export default function LastPayCertificatePage() {
                 <Field label="ঞ." kind="money" value={data.allowanceJ} onChange={(v) => set('allowanceJ', v)} />
               </Block>
 
-              <Block title="৩। কর্তন">
+              <Block title="৩। কর্তন" anchor="3" onOpen={scrollAnchor}>
                 <Field label="গ. (৩৮২১১০৩) পৌর কর" kind="money" value={data.gi} onChange={(v) => set('gi', v)} />
                 <Field label="ঘ. (৮১৭২৪০১) গ্যাস ভাড়া" kind="money" value={data.houseRentDed} onChange={(v) => set('houseRentDed', v)} />
                 <Field label="ঙ. (১৪২২৪০৪) পানি/পয়ঃপ্রনালী" kind="money" value={data.water} onChange={(v) => set('water', v)} />
@@ -862,7 +905,7 @@ export default function LastPayCertificatePage() {
                 <Field label="ঞ." kind="money" value={data.dedJ} onChange={(v) => set('dedJ', v)} />
               </Block>
 
-              <Block title="৪। ছুটিতে বেতন">
+              <Block title="৪। ছুটিতে বেতন" anchor="4" onOpen={scrollAnchor}>
                 <Field label="পূর্ণ হইতে" kind="date" value={data.fullFrom1} onChange={(v) => set('fullFrom1', v)} />
                 <Field label="পূর্ণ পর্যন্ত" kind="date" value={data.fullTo1} onChange={(v) => set('fullTo1', v)} />
                 <Field label="পূর্ণ মাসিক" kind="money" value={data.fullAmt1} onChange={(v) => set('fullAmt1', v)} />
@@ -871,7 +914,7 @@ export default function LastPayCertificatePage() {
                 <Field label="অর্ধ মাসিক" kind="money" value={data.halfAmt1} onChange={(v) => set('halfAmt1', v)} />
               </Block>
 
-              <Block title="৫। ভবিষ্য তহবিল">
+              <Block title="৫। ভবিষ্য তহবিল" anchor="5" onOpen={scrollAnchor}>
                 <Field label="ক. হিসাব নম্বর" value={data.policyNo} onChange={(v) => set('policyNo', v)} />
                 <Field label="খ. মাসিক চাঁদার হার" value={data.premiumRate} onChange={(v) => set('premiumRate', v)} />
                 <Field label="ঘ. সমাপনী সাল" kind="select" value={data.balanceYear} options={years} onChange={(v) => set('balanceYear', v)} />
@@ -882,9 +925,9 @@ export default function LastPayCertificatePage() {
                 <Field label="ঙ. জমা পর্যন্ত মাস" kind="select" value={data.intToMonth} options={BN_MONTHS} onChange={(v) => set('intToMonth', v)} />
                 <Field label="মাস পর্যন্ত জমা" kind="money" value={data.intTotal} onChange={(v) => set('intTotal', v)} />
                 <div className="lpc-span overflow-x-auto">
-                  <table className="w-full border-collapse text-[11px] leading-tight">
+                  <table className="w-full border-collapse text-[12px] leading-tight">
                     <thead>
-                      <tr className="bg-slate-50 text-left text-[10px] text-slate-600">
+                      <tr className="bg-slate-50 text-left text-[11px] text-slate-600">
                         <th className="border border-slate-200 px-1 py-1 font-semibold">অগ্রিম</th>
                         <th className="border border-slate-200 px-1 py-1 font-semibold">মঞ্জুরীকৃত</th>
                         <th className="border border-slate-200 px-1 py-1 font-semibold">মোট কিস্তি</th>
@@ -896,7 +939,7 @@ export default function LastPayCertificatePage() {
                     <tbody>
                       {data.advances.map((row, i) => (
                         <tr key={i}>
-                          <th className="whitespace-nowrap border border-slate-200 px-1 py-0.5 text-left text-[11px] font-semibold text-slate-700">
+                          <th className="whitespace-nowrap border border-slate-200 px-1 py-0.5 text-left text-[12px] font-semibold text-slate-700">
                             {['১ম', '২য়', '৩য়', '৪র্থ'][i]} অগ্রিম
                           </th>
                           {(
@@ -925,7 +968,7 @@ export default function LastPayCertificatePage() {
                 </div>
               </Block>
 
-              <Block title="৬। গৃহনির্মাণ অগ্রিম">
+              <Block title="৬। গৃহনির্মাণ অগ্রিম" anchor="6" onOpen={scrollAnchor}>
                 <Field label="পরিমাণ" kind="money" value={data.provAmount} onChange={(v) => set('provAmount', v)} />
                 <Field wide label="আদেশ নম্বর ও তারিখ" value={data.provOrder} onChange={(v) => set('provOrder', v)} />
                 <Field label="মোট কিস্তি" value={data.provInstallments} onChange={(v) => set('provInstallments', v)} />
@@ -942,7 +985,7 @@ export default function LastPayCertificatePage() {
                 <Field label="অর্জিত সুদ" kind="money" value={data.provInterestDue} onChange={(v) => set('provInterestDue', v)} />
               </Block>
 
-              <Block title="লেজার কার্ড" open>
+              <Block title="লেজার কার্ড" anchor="ledger" onOpen={scrollAnchor} open>
                 <Field
                   label="অর্থবছর"
                   kind="select"
@@ -970,7 +1013,7 @@ export default function LastPayCertificatePage() {
             </>
           ) : (
             <>
-              <Block title="৭। মোটর কার/সাইকেল অগ্রিম" open>
+              <Block title="৭। মোটর কার/সাইকেল অগ্রিম" anchor="7" onOpen={scrollAnchor} open>
                 <Field label="ক. পরিমাণ" kind="money" value={data.motorAmount} onChange={(v) => set('motorAmount', v)} />
                 <Field wide label="খ. আদেশ নম্বর ও তারিখ" value={data.motorOrder} onChange={(v) => set('motorOrder', v)} />
                 <Field label="গ. মোট কিস্তি" value={data.motorInstallments} onChange={(v) => set('motorInstallments', v)} />
@@ -987,22 +1030,22 @@ export default function LastPayCertificatePage() {
                 <Field label="ঞ. অর্জিত সুদ" kind="money" value={data.motorInterestDue} onChange={(v) => set('motorInterestDue', v)} />
               </Block>
 
-              <Block title="৮। ভ্রমণ/দৈনিক ভাতা অগ্রিম">
+              <Block title="৮। ভ্রমণ/দৈনিক ভাতা অগ্রিম" anchor="8" onOpen={scrollAnchor}>
                 <Field label="পরিমাণ" kind="money" value={data.welfareAmount} onChange={(v) => set('welfareAmount', v)} />
               </Block>
 
-              <Block title="৯। অগ্রিম বেতন">
+              <Block title="৯। অগ্রিম বেতন" anchor="9" onOpen={scrollAnchor}>
                 <Field label="পরিমাণ" kind="money" value={data.advancePay} onChange={(v) => set('advancePay', v)} />
                 <Field label="কিস্তির সংখ্যা" value={data.advanceSource} onChange={(v) => set('advanceSource', v)} />
               </Block>
 
-              <Block title="১০। প্রাপ্য ছুটি">
+              <Block title="১০। প্রাপ্য ছুটি" anchor="10" onOpen={scrollAnchor}>
                 <Field label="খ্রি: হতে" kind="date" value={data.leaveFrom} onChange={(v) => set('leaveFrom', v)} />
                 <Field label="খ্রি: তারিখ পর্যন্ত" kind="date" value={data.leaveUpto} onChange={(v) => set('leaveUpto', v)} />
                 <div className="lpc-span overflow-x-auto">
-                  <table className="w-full border-collapse text-[12px] leading-tight">
+                  <table className="w-full border-collapse text-[13px] leading-tight">
                     <thead>
-                      <tr className="bg-slate-50 text-left text-[11px] text-slate-600">
+                      <tr className="bg-slate-50 text-left text-[12px] text-slate-600">
                         <th className="border border-slate-200 px-1.5 py-1 font-semibold">ছুটি ধরণ</th>
                         <th className="border border-slate-200 px-1.5 py-1 font-semibold">বছর</th>
                         <th className="border border-slate-200 px-1.5 py-1 font-semibold">মাস</th>
@@ -1043,12 +1086,12 @@ export default function LastPayCertificatePage() {
                 </div>
               </Block>
 
-              <Block title="১১। অননুমোদিত ছুটি">
+              <Block title="১১। অননুমোদিত ছুটি" anchor="11" onOpen={scrollAnchor}>
                 <Field label="তারিখ হইতে" kind="date" value={data.extraFrom} onChange={(v) => set('extraFrom', v)} />
                 <Field label="পর্যন্ত" kind="date" value={data.extraTo} onChange={(v) => set('extraTo', v)} />
               </Block>
 
-              <Block title="১২। চাকরির বিবরণী ও স্বাক্ষর">
+              <Block title="১২। চাকরির বিবরণী ও স্বাক্ষর" anchor="12" onOpen={scrollAnchor}>
                 <Field label="ক. প্রথম যোগদান" kind="date" value={data.firstJoin} onChange={(v) => set('firstJoin', v)} />
                 <Field label="খ. বর্তমান পদে যোগদান" kind="date" value={data.currentJoin} onChange={(v) => set('currentJoin', v)} />
                 <Field label="গ. জন্ম তারিখ" kind="date" value={data.birthDate} onChange={(v) => set('birthDate', v)} />
@@ -1063,9 +1106,9 @@ export default function LastPayCertificatePage() {
                     </div>
                     <Field wide label="অফিসিয়েটিং নিয়োগ" value={row.payScale} onChange={(v) => setService(i, 'payScale', v)} />
                     <div className="overflow-x-auto">
-                      <table className="w-full border-collapse text-[11px] leading-tight">
+                      <table className="w-full border-collapse text-[12px] leading-tight">
                         <thead>
-                          <tr className="bg-slate-50 text-left text-[10px] text-slate-600">
+                          <tr className="bg-slate-50 text-left text-[11px] text-slate-600">
                             <th className="border border-slate-200 px-1 py-1 font-semibold">তারিখ</th>
                             <th className="border border-slate-200 px-1 py-1 font-semibold">বেতন</th>
                             <th className="border border-slate-200 px-1 py-1 font-semibold">বেতন স্কেল</th>
@@ -1125,7 +1168,7 @@ export default function LastPayCertificatePage() {
         </form>
 
         {preview ? (
-          <div ref={sheetRef} className="min-h-0 min-w-0 overflow-y-auto overscroll-contain rounded-xl bg-slate-100 p-4">
+          <div ref={sheetRef} className="order-4 min-h-0 min-w-0 overflow-y-auto overscroll-contain rounded-xl bg-slate-100 p-4 xl:order-none">
             <ScaledPreview>
               <LastPayCertificateSheet data={data} />
             </ScaledPreview>

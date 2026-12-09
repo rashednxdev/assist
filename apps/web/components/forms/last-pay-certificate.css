@@ -42,6 +42,18 @@
   min-width: 32mm;
 }
 
+.lpc-nid-line {
+  font-size: 11.6pt;
+}
+
+.lpc-nid .lpc-nid-no {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  font-size: 11.6pt;
+}
+
 .lpc-kicker {
   position: absolute;
   top: 0;
@@ -482,7 +494,39 @@
   }
 }
 
+.lpc-screen-title {
+  font-family: 'Nikosh', 'Noto Sans Bengali', sans-serif;
+  text-align: center;
+}
+
+.lpc-screen-title p {
+  margin: 0;
+  color: #1566b8;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.lpc-screen-title h1 {
+  margin: 0;
+  color: #0a2f5b;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
 /* Input panel only. Every selector is under .lpc-form so the printed sheet is unchanged. */
+.lpc-form,
+.lpc-form input,
+.lpc-form select,
+.lpc-form textarea,
+.lpc-form button,
+.lpc-form summary,
+.lpc-form label,
+.lpc-form legend {
+  font-family: 'Nikosh', 'Noto Sans Bengali', sans-serif;
+}
+
 .lpc-form .lpc-blocks {
   display: flex;
   flex-direction: column;
@@ -582,7 +626,7 @@
   padding: 0 4px;
   background: var(--color-surface);
   color: var(--color-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.25;
   overflow-wrap: anywhere;
@@ -592,10 +636,14 @@
   color: var(--color-primary);
 }
 
+.lpc-form .lpc-field-nid .lpc-field-control {
+  font-size: 15px;
+}
+
 .lpc-form .lpc-field-control {
   display: block;
   width: 100%;
-  height: 22px;
+  height: 24px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -603,9 +651,9 @@
   background: transparent;
   box-shadow: none;
   color: var(--color-foreground);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
-  line-height: 22px;
+  line-height: 24px;
   outline: none;
 }
 
@@ -698,7 +746,7 @@
   margin-left: 4px;
   padding: 0 4px;
   color: var(--color-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.25;
 }
@@ -719,7 +767,7 @@
   align-items: center;
   gap: 6px;
   color: var(--color-foreground);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
 }
 
@@ -749,7 +797,7 @@
   background: transparent;
   box-shadow: none;
   color: var(--color-foreground);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   line-height: 26px;
   outline: none;
@@ -793,7 +841,7 @@
   gap: 4px;
   min-width: 0;
   color: #334155;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .lpc-form .lpc-ledger-month {
@@ -821,6 +869,6 @@
 
 .lpc-form .lpc-date-join {
   color: #334155;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }

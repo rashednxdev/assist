@@ -377,6 +377,13 @@
   right: auto;
   bottom: auto;
   left: 50%;
+  width: 44mm;
+  max-width: 44mm;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+  line-height: 1.15;
   transform: translate(-50%, -50%) rotate(-90deg);
   transform-origin: center center;
 }

@@ -91,6 +91,20 @@ function maskDate(raw: string): string {
   return toBnDigits(out);
 }
 
+function dateDigitsBefore(value: string, index: number): number {
+  return toAsciiDigits(value.slice(0, index)).replace(/\D/g, '').length;
+}
+
+function dateCaret(masked: string, digitCount: number): number {
+  if (digitCount <= 0) return 0;
+  let seen = 0;
+  for (let i = 0; i < masked.length; i += 1) {
+    if (masked[i] !== '-') seen += 1;
+    if (seen === digitCount) return i + 1;
+  }
+  return masked.length;
+}
+
 function nidDigits(raw: string): string {
   return toBnDigits(toAsciiDigits(raw).replace(/\D/g, '').slice(0, 17));
 }
@@ -446,6 +460,31 @@ function Field({
           inputMode="numeric"
           placeholder="dd-mm-yyyy"
           onChange={(e) => onChange(maskDate(e.target.value))}
+          onKeyDown={(e) => {
+            if (e.key !== 'Backspace' && e.key !== 'Delete') return;
+            const el = e.currentTarget;
+            const start = el.selectionStart ?? 0;
+            const end = el.selectionEnd ?? 0;
+            if (start !== end) return;
+            const value = el.value;
+            let from = start;
+            let to = start;
+            if (e.key === 'Backspace') {
+              if (start === 0) return;
+              from = start - 1;
+              if (value[from] === '-' && from > 0) from -= 1;
+            } else {
+              if (start >= value.length) return;
+              to = start + 1;
+              if (value[start] === '-' && to < value.length) to += 1;
+            }
+            e.preventDefault();
+            const kept = dateDigitsBefore(value, from);
+            const next = maskDate(value.slice(0, from) + value.slice(to));
+            onChange(next);
+            const caret = dateCaret(next, kept);
+            requestAnimationFrame(() => el.setSelectionRange(caret, caret));
+          }}
           className="lpc-field-control"
         />
         <SuggestList id={suggest.listId} values={suggest.values} />

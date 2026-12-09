@@ -85,104 +85,130 @@ export function pdfFileName(...parts: string[]): string {
 
 const ELEMENT_PDF_MARGIN = 8;
 
+type PdfLibs = [typeof import('html-to-image'), typeof import('jspdf')];
+
+/** Start the heavy PDF libraries and the Nikosh file before the user clicks Download. */
+const libsReady: Promise<PdfLibs> | null =
+  typeof window === 'undefined' ? null : Promise.all([import('html-to-image'), import('jspdf')]);
+
+let nikoshCss: Promise<string> | null = null;
+
+/** One embedded @font-face, reused for every download so the font file is not fetched again. */
+function embeddedNikoshCss(): Promise<string> {
+  if (typeof window === 'undefined') return Promise.resolve('');
+  if (!nikoshCss) {
+    nikoshCss = fetch('/fonts/nikosh.woff2')
+      .then((res) => {
+        if (!res.ok) throw new Error('font');
+        return res.blob();
+      })
+      .then(
+        (blob) =>
+          new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+              const dataUrl = String(reader.result);
+              resolve(
+                `@font-face{font-family:"Nikosh";font-style:normal;font-weight:100 900;src:url("${dataUrl}") format("woff2");}`,
+              );
+            };
+            reader.onerror = () => reject(reader.error ?? new Error('font'));
+            reader.readAsDataURL(blob);
+          }),
+      )
+      .catch(() => '');
+  }
+  return nikoshCss;
+}
+
+if (typeof window !== 'undefined') {
+  const warm = () => {
+    void libsReady;
+    void embeddedNikoshCss();
+  };
+  if ('requestIdleCallback' in window) window.requestIdleCallback(warm);
+  else window.setTimeout(warm, 200);
+}
+
+function loadPdfLibs(): Promise<PdfLibs> {
+  return libsReady ?? Promise.all([import('html-to-image'), import('jspdf')]);
+}
+
 /**
  * Renders `root` as it appears on screen onto A4 portrait sheets (sliced when taller than a sheet) and
  * downloads it. Elements marked `data-pdf-exclude` or `print:hidden` are left out.
  */
 export async function downloadElementPdf(root: HTMLElement, fileName: string): Promise<void> {
-  const tab = window.open('', '_blank');
-  if (tab) {
-    try {
-      tab.document.title = 'Preparing PDF…';
-      tab.document.body.innerHTML =
-        '<p style="font:14px/1.5 system-ui,sans-serif;padding:24px;color:#334155">Preparing PDF…</p>';
-    } catch {
-      // ignore
-    }
+  const [{ toJpeg, getFontEmbedCSS }, { jsPDF }] = await loadPdfLibs();
+  if (document.fonts.status !== 'loaded') await document.fonts.ready;
+  const fontEmbedCSS = (await embeddedNikoshCss()) || (await getFontEmbedCSS(root).catch(() => ''));
+  const dataUrl = await toJpeg(root, {
+    quality: 0.92,
+    pixelRatio: 2,
+    backgroundColor: '#ffffff',
+    fontEmbedCSS,
+    cacheBust: false,
+    filter: (node) =>
+      !(node instanceof HTMLElement) ||
+      !(node.hasAttribute('data-pdf-exclude') || node.classList.contains('print:hidden')),
+  });
+  const img = await loadImage(dataUrl);
+  const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+  const w = A4_W - ELEMENT_PDF_MARGIN * 2;
+  const pageH = A4_H - ELEMENT_PDF_MARGIN * 2;
+  const height = (img.height * w) / img.width;
+  const pxPerMm = img.width / w;
+  for (let offset = 0, first = true; offset < height - 1; offset += pageH, first = false) {
+    if (!first) pdf.addPage('a4', 'portrait');
+    const sliceH = Math.min(pageH, height - offset);
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width;
+    canvas.height = Math.ceil(sliceH * pxPerMm);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Could not render the bill');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, -Math.floor(offset * pxPerMm));
+    pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', ELEMENT_PDF_MARGIN, ELEMENT_PDF_MARGIN, w, sliceH);
   }
-  try {
-    const [{ toJpeg, getFontEmbedCSS }, { jsPDF }] = await Promise.all([import('html-to-image'), import('jspdf')]);
-    await document.fonts.ready;
-    const fontEmbedCSS = await getFontEmbedCSS(root).catch(() => '');
-    const dataUrl = await toJpeg(root, {
-      quality: 0.92,
-      pixelRatio: 2,
-      backgroundColor: '#ffffff',
-      fontEmbedCSS,
-      filter: (node) =>
-        !(node instanceof HTMLElement) ||
-        !(node.hasAttribute('data-pdf-exclude') || node.classList.contains('print:hidden')),
-    });
-    const img = await loadImage(dataUrl);
-    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
-    const w = A4_W - ELEMENT_PDF_MARGIN * 2;
-    const pageH = A4_H - ELEMENT_PDF_MARGIN * 2;
-    const height = (img.height * w) / img.width;
-    const pxPerMm = img.width / w;
-    for (let offset = 0, first = true; offset < height - 1; offset += pageH, first = false) {
-      if (!first) pdf.addPage('a4', 'portrait');
-      const sliceH = Math.min(pageH, height - offset);
-      const canvas = document.createElement('canvas');
-      canvas.width = img.width;
-      canvas.height = Math.ceil(sliceH * pxPerMm);
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Could not render the bill');
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, -Math.floor(offset * pxPerMm));
-      pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', ELEMENT_PDF_MARGIN, ELEMENT_PDF_MARGIN, w, sliceH);
-    }
-    saveAndOpenPdf(pdf, fileName, tab);
-  } catch (err) {
-    tab?.close();
-    throw err;
-  }
-}
-
-/** Saves the PDF and opens it in a new browser tab (native PDF viewer). */
-function saveAndOpenPdf(pdf: InstanceType<typeof import('jspdf').jsPDF>, fileName: string, tab: Window | null): void {
   pdf.save(fileName);
-  const blob = pdf.output('blob');
-  const url = URL.createObjectURL(blob);
-  if (tab && !tab.closed) {
-    tab.location.href = url;
-  } else {
-    const opened = window.open(url, '_blank', 'noopener,noreferrer');
-    if (!opened) {
-      // Popup blocked — still leave the downloaded file; user can open it from Downloads.
-      URL.revokeObjectURL(url);
-      return;
-    }
-  }
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-/** Renders every `.tr-page` inside `root` onto its own sheet, downloads them as one PDF, and opens it in the browser. */
+/** Renders every `.tr-page` inside `root` onto its own sheet and downloads them as one PDF. */
 export async function downloadFormPdf(root: HTMLElement, fileName: string): Promise<void> {
-  // Open the tab while we still have the user-gesture so blockers allow it.
-  const tab = window.open('', '_blank');
-  if (tab) {
-    try {
-      tab.document.title = 'Preparing PDF…';
-      tab.document.body.innerHTML =
-        '<p style="font:14px/1.5 system-ui,sans-serif;padding:24px;color:#334155">Preparing PDF…</p>';
-    } catch {
-      // Cross-origin or closed — ignore.
-    }
-  }
-  const [{ toJpeg, getFontEmbedCSS }, { jsPDF }] = await Promise.all([import('html-to-image'), import('jspdf')]);
+  const [{ toJpeg, getFontEmbedCSS }, { jsPDF }] = await loadPdfLibs();
   root.classList.add('tr-capture');
+  const resets: Array<() => void> = [];
   try {
-    // A font that fails to load falls back to the next family instead of blocking the download.
-    await Promise.all([
-      document.fonts.load(`16px ${FORM_FONT}`, 'অ১'),
-      document.fonts.load(`bold 16px ${FORM_FONT}`, 'অ১'),
-    ]).catch(() => undefined);
-    await document.fonts.ready;
+    if (document.fonts.status !== 'loaded') {
+      await Promise.all([
+        document.fonts.load(`16px ${FORM_FONT}`, 'অ১'),
+        document.fonts.load(`bold 16px ${FORM_FONT}`, 'অ১'),
+      ]).catch(() => undefined);
+      await document.fonts.ready;
+    }
     const pages = Array.from(root.querySelectorAll<HTMLElement>('.tr-page'));
     if (pages.length === 0) throw new Error('Nothing to download');
-    const fontEmbedCSS = await getFontEmbedCSS(root).catch(() => '');
-    const firstSheet = sheetOf(pages[0]!);
+    const fontEmbedCSS = (await embeddedNikoshCss()) || (await getFontEmbedCSS(root).catch(() => ''));
+    const prepared = pages.map((page) => {
+      const sheet = sheetOf(page);
+      resets.push(fitPage(page, sheet));
+      return { page, sheet, footer: page.querySelector<HTMLElement>('.tr-attach-footer') };
+    });
+    const shots = await Promise.all(
+      prepared.map(({ page }) =>
+        toJpeg(page, {
+          quality: 0.92,
+          pixelRatio: 2,
+          backgroundColor: '#ffffff',
+          fontEmbedCSS,
+          cacheBust: false,
+        }),
+      ),
+    );
+    resets.forEach((reset) => reset());
+    resets.length = 0;
+    const firstSheet = prepared[0]!.sheet;
     const pdf = new jsPDF({
       unit: 'mm',
       format: [firstSheet.w, firstSheet.h],
@@ -204,34 +230,26 @@ export async function downloadFormPdf(root: HTMLElement, fileName: string): Prom
         });
       });
     };
-    for (const page of pages) {
-      const sheet = sheetOf(page);
-      const ownFooter = page.querySelector<HTMLElement>('.tr-attach-footer');
-      const resetFit = fitPage(page, sheet);
-      const dataUrl = await toJpeg(page, { quality: 0.92, pixelRatio: 2, backgroundColor: '#ffffff', fontEmbedCSS }).finally(
-        resetFit,
-      );
-      const img = await loadImage(dataUrl);
-      const height = (img.height * sheet.w) / img.width;
+    prepared.forEach(({ page, sheet, footer }, index) => {
+      const dataUrl = shots[index]!;
+      const height = (page.offsetHeight * sheet.w) / page.offsetWidth;
       if (height <= sheet.h * SHRINK_LIMIT || page.classList.contains('tr-fit')) {
         addSheet(sheet);
         const scale = Math.min(1, sheet.h / height);
         const w = sheet.w * scale;
         pdf.addImage(dataUrl, 'JPEG', (sheet.w - w) / 2, 0, w, height * scale);
-        if (ownFooter) linkOwnFooter(page, ownFooter, (sheet.w - w) / 2, 0, w / page.offsetWidth);
-        continue;
+        if (footer) linkOwnFooter(page, footer, (sheet.w - w) / 2, 0, w / page.offsetWidth);
+        return;
       }
       for (let offset = 0; offset < height - 1; offset += sheet.h) {
         addSheet(sheet);
         pdf.addImage(dataUrl, 'JPEG', 0, -offset, sheet.w, height);
-        if (ownFooter && offset + sheet.h >= height - 1) linkOwnFooter(page, ownFooter, 0, -offset, sheet.w / page.offsetWidth);
+        if (footer && offset + sheet.h >= height - 1) linkOwnFooter(page, footer, 0, -offset, sheet.w / page.offsetWidth);
       }
-    }
-    saveAndOpenPdf(pdf, fileName, tab);
-  } catch (err) {
-    tab?.close();
-    throw err;
+    });
+    pdf.save(fileName);
   } finally {
+    resets.forEach((reset) => reset());
     root.classList.remove('tr-capture');
   }
 }

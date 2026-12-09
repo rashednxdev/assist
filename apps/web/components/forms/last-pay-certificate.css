@@ -179,7 +179,7 @@
 .lpc-ledger-row {
   display: grid;
   grid-template-columns: 1fr auto;
-  column-gap: 1.5mm;
+  column-gap: 3mm;
   white-space: nowrap;
 }
 
@@ -614,6 +614,13 @@
   grid-column: 1 / -1;
 }
 
+.lpc-form .lpc-split {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+
 .lpc-form .lpc-field {
   position: relative;
   display: flex;
@@ -639,7 +646,7 @@
   padding: 0 4px;
   background: var(--color-surface);
   color: var(--color-muted);
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 600;
   line-height: 1.25;
   overflow-wrap: anywhere;
@@ -759,7 +766,7 @@
   margin-left: 4px;
   padding: 0 4px;
   color: var(--color-muted);
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 600;
   line-height: 1.25;
 }
@@ -844,7 +851,7 @@
 .lpc-form .lpc-ledger-input {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.25rem), 1fr));
-  gap: 6px 8px;
+  gap: 8px 18px;
   padding-bottom: 2px;
   border-bottom: 1px solid var(--color-border);
 }
@@ -852,10 +859,15 @@
 .lpc-form .lpc-ledger-line {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
   min-width: 0;
   color: #334155;
   font-size: 17px;
+}
+
+.lpc-form .lpc-ledger-no {
+  flex: 0 0 auto;
+  font-weight: 700;
 }
 
 .lpc-form .lpc-ledger-month {

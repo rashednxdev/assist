@@ -116,6 +116,10 @@ function nidDigits(raw: string): string {
   return toBnDigits(toAsciiDigits(raw).replace(/\D/g, '').slice(0, 17));
 }
 
+function digitsMax(raw: string, max: number): string {
+  return toBnDigits(toAsciiDigits(raw).replace(/\D/g, '').slice(0, max));
+}
+
 function moneyDigits(raw: string): string {
   return toBnDigits(toAsciiDigits(raw).replace(/\D/g, ''));
 }
@@ -816,11 +820,13 @@ export default function LastPayCertificatePage() {
           {sheetPage === 1 ? (
             <>
               <Block title="০। প্রাথমিক তথ্য" anchor="0" onOpen={scrollAnchor} open>
-                <Field className="lpc-field-nid" label="জাতীয় পরিচয় পত্র নম্বর" value={formatNid(data.nid)} onChange={(v) => set('nid', nidDigits(v))} />
+                <div className="lpc-span lpc-split">
+                  <Field className="lpc-field-nid" label="জাতীয় পরিচয় পত্র নম্বর" value={formatNid(data.nid)} onChange={(v) => set('nid', nidDigits(v))} />
+                  <Field label="ভেরিফিকেশন নম্বর" value={data.verificationNo} onChange={(v) => set('verificationNo', v)} />
+                </div>
                 {data.nid && !nidLengthOk(data.nid) ? (
                   <p className="lpc-hint lpc-span">জাতীয় পরিচয়পত্র ১০ অথবা ১৭ সংখ্যার হতে হবে।</p>
                 ) : null}
-                <Field label="ভেরিফিকেশন নম্বর" value={data.verificationNo} onChange={(v) => set('verificationNo', v)} />
                 <div className="lpc-span overflow-x-auto">
                   <table className="w-full border-collapse text-[17px] leading-tight">
                     <thead>
@@ -849,8 +855,9 @@ export default function LastPayCertificatePage() {
                               <CellInput
                                 memoryKey={`রেজিষ্টার ${label}`}
                                 label={`${name} রেজিষ্টার — ${label}`}
-                                value={value}
-                                onChange={(v) => set(key, v)}
+                                value={digitsMax(value, 3)}
+                                inputMode="numeric"
+                                onChange={(v) => set(key, digitsMax(v, 3))}
                                 className="lpc-cell"
                               />
                             </td>
@@ -864,8 +871,10 @@ export default function LastPayCertificatePage() {
 
               <Block title="১। বদলী সংক্রান্ত তথ্য" anchor="1" onOpen={scrollAnchor} open>
                 <Field wide label="জনাব/বেগম" value={data.name} onChange={(v) => set('name', v)} />
-                <Field label="ক. বদলীর আদেশ নম্বর" value={data.order} onChange={(v) => set('order', v)} />
-                <Field label="ক. বদলীর তারিখ" kind="date" value={data.orderDate} onChange={(v) => set('orderDate', v)} />
+                <div className="lpc-span lpc-split">
+                  <Field label="ক. বদলীর আদেশ নম্বর" value={data.order} onChange={(v) => set('order', v)} />
+                  <Field label="ক. বদলীর তারিখ" kind="date" value={data.orderDate} onChange={(v) => set('orderDate', v)} />
+                </div>
                 <Field wide label="খ. কর্মরত অফিসের নাম" value={data.workingOffice} onChange={(v) => set('workingOffice', v)} />
                 <Field wide label="গ. বদলীকৃত অফিসের নাম" value={data.transferredOffice} onChange={(v) => set('transferredOffice', v)} />
                 <Field wide label="ঘ. দায়িত্বভার প্রদান/অব্যাহতির তারিখ" kind="date" value={data.relievingDate} onChange={(v) => set('relievingDate', v)} />
@@ -999,6 +1008,7 @@ export default function LastPayCertificatePage() {
                 <div className="lpc-span lpc-ledger-input">
                   {ledgerMonths.map((month, i) => (
                     <label key={month} className="lpc-ledger-line">
+                      <span className="lpc-ledger-no">{toBnDigits(String(i + 1))}.</span>
                       <span className="lpc-ledger-month">{month} =</span>
                       <CellInput
                         memoryKey="লেজার টাকা"
@@ -1008,7 +1018,6 @@ export default function LastPayCertificatePage() {
                         onChange={(v) => setLedger(i, moneyDigits(v))}
                         className="lpc-cell lpc-cell-amt"
                       />
-                      <span>/-</span>
                     </label>
                   ))}
                 </div>

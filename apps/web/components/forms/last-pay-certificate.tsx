@@ -554,7 +554,7 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
                 <>
                   {ledgerMonths.slice(first, last + 1).map((month, i) => (
                     <div key={month} className="lpc-ledger-row">
-                      <span>{month} =</span>
+                      <span>{bnNum(String(first + i + 1))}. {month} =</span>
                       <span className="lpc-ledger-amt">{takaMark(shown[i] ?? '')}</span>
                     </div>
                   ))}

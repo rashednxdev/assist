@@ -508,7 +508,7 @@ function ScaledPreview({ children }: { children: ReactNode }) {
     if (!frameEl || !innerEl) return;
     const fit = () => {
       const natural = innerEl.offsetWidth;
-      const next = natural > 0 ? Math.min(1, frameEl.clientWidth / natural) : 1;
+      const next = natural > 0 ? frameEl.clientWidth / natural : 1;
       setScale(next);
       setHeight(innerEl.offsetHeight * next);
     };
@@ -763,8 +763,8 @@ export default function LastPayCertificatePage() {
     <div className="flex h-dvh min-h-0 flex-col overflow-hidden px-4 py-4 sm:px-6">
       {error ? <p className="text-sm text-rose-700">{error}</p> : null}
 
-      <div className={`grid min-h-0 min-w-0 flex-1 gap-x-6 gap-y-3 ${preview ? 'grid-rows-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] xl:grid-cols-[minmax(0,420px)_minmax(0,1fr)] xl:grid-rows-[auto_minmax(0,1fr)]' : 'grid-rows-[auto_minmax(0,1fr)]'}`}>
-        <div className={`lpc-screen-title self-center ${preview ? '' : 'flex items-center justify-between gap-3 text-left'}`}>
+      <div className={`grid min-h-0 min-w-0 flex-1 gap-x-6 gap-y-3 ${preview ? 'grid-rows-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:grid-rows-[auto_minmax(0,1fr)]' : 'grid-rows-[auto_minmax(0,1fr)]'}`}>
+        <div className={`lpc-screen-title self-center ${preview ? '' : 'flex items-center justify-between gap-3 text-center'}`}>
           <div className={preview ? '' : 'min-w-0 flex-1 text-center'}>
             <p>ফরম নং-এটিসি ৫ (ক)</p>
             <h1>শেষ বেতনের প্রত্যয়ন পত্র</h1>
@@ -822,9 +822,9 @@ export default function LastPayCertificatePage() {
                 ) : null}
                 <Field label="ভেরিফিকেশন নম্বর" value={data.verificationNo} onChange={(v) => set('verificationNo', v)} />
                 <div className="lpc-span overflow-x-auto">
-                  <table className="w-full border-collapse text-[13px] leading-tight">
+                  <table className="w-full border-collapse text-[17px] leading-tight">
                     <thead>
-                      <tr className="bg-slate-50 text-left text-[12px] text-slate-600">
+                      <tr className="bg-slate-50 text-center text-[16px] text-slate-600">
                         <th className="border border-slate-200 px-1.5 py-1 font-semibold">রেজিষ্টার</th>
                         <th className="border border-slate-200 px-1.5 py-1 font-semibold">ভলিয়ম</th>
                         <th className="border border-slate-200 px-1.5 py-1 font-semibold">পেজ</th>
@@ -838,7 +838,7 @@ export default function LastPayCertificatePage() {
                         ] as const
                       ).map(([name, volumeKey, pageKey, volume, page]) => (
                         <tr key={name}>
-                          <th className="whitespace-nowrap border border-slate-200 px-1.5 py-0.5 text-left font-semibold text-slate-700">{name}</th>
+                          <th className="whitespace-nowrap border border-slate-200 px-1.5 py-0.5 text-center font-semibold text-slate-700">{name}</th>
                           {(
                             [
                               [volumeKey, 'ভলিয়ম', volume],
@@ -928,9 +928,9 @@ export default function LastPayCertificatePage() {
                 <Field label="ঙ. জমা পর্যন্ত মাস" kind="select" value={data.intToMonth} options={BN_MONTHS} onChange={(v) => set('intToMonth', v)} />
                 <Field label="মাস পর্যন্ত জমা" kind="money" value={data.intTotal} onChange={(v) => set('intTotal', v)} />
                 <div className="lpc-span overflow-x-auto">
-                  <table className="w-full border-collapse text-[12px] leading-tight">
+                  <table className="w-full border-collapse text-[16px] leading-tight">
                     <thead>
-                      <tr className="bg-slate-50 text-left text-[11px] text-slate-600">
+                      <tr className="bg-slate-50 text-center text-[15px] text-slate-600">
                         <th className="border border-slate-200 px-1 py-1 font-semibold">অগ্রিম</th>
                         <th className="border border-slate-200 px-1 py-1 font-semibold">মঞ্জুরীকৃত</th>
                         <th className="border border-slate-200 px-1 py-1 font-semibold">মোট কিস্তি</th>
@@ -942,7 +942,7 @@ export default function LastPayCertificatePage() {
                     <tbody>
                       {data.advances.map((row, i) => (
                         <tr key={i}>
-                          <th className="whitespace-nowrap border border-slate-200 px-1 py-0.5 text-left text-[12px] font-semibold text-slate-700">
+                          <th className="whitespace-nowrap border border-slate-200 px-1 py-0.5 text-center text-[16px] font-semibold text-slate-700">
                             {['১ম', '২য়', '৩য়', '৪র্থ'][i]} অগ্রিম
                           </th>
                           {(
@@ -1046,9 +1046,9 @@ export default function LastPayCertificatePage() {
                 <Field label="খ্রি: হতে" kind="date" value={data.leaveFrom} onChange={(v) => set('leaveFrom', v)} />
                 <Field label="খ্রি: তারিখ পর্যন্ত" kind="date" value={data.leaveUpto} onChange={(v) => set('leaveUpto', v)} />
                 <div className="lpc-span overflow-x-auto">
-                  <table className="w-full border-collapse text-[13px] leading-tight">
+                  <table className="w-full border-collapse text-[17px] leading-tight">
                     <thead>
-                      <tr className="bg-slate-50 text-left text-[12px] text-slate-600">
+                      <tr className="bg-slate-50 text-center text-[16px] text-slate-600">
                         <th className="border border-slate-200 px-1.5 py-1 font-semibold">ছুটি ধরণ</th>
                         <th className="border border-slate-200 px-1.5 py-1 font-semibold">বছর</th>
                         <th className="border border-slate-200 px-1.5 py-1 font-semibold">মাস</th>
@@ -1063,7 +1063,7 @@ export default function LastPayCertificatePage() {
                         ] as const
                       ).map(([kind, yearKey, monthKey, dayKey, year, month, day]) => (
                         <tr key={kind}>
-                          <th className="whitespace-nowrap border border-slate-200 px-1.5 py-0.5 text-left font-semibold text-slate-700">{kind}</th>
+                          <th className="whitespace-nowrap border border-slate-200 px-1.5 py-0.5 text-center font-semibold text-slate-700">{kind}</th>
                           {(
                             [
                               [yearKey, 'বছর', year, 4],
@@ -1109,9 +1109,9 @@ export default function LastPayCertificatePage() {
                     </div>
                     <Field wide label="অফিসিয়েটিং নিয়োগ" value={row.payScale} onChange={(v) => setService(i, 'payScale', v)} />
                     <div className="overflow-x-auto">
-                      <table className="w-full border-collapse text-[12px] leading-tight">
+                      <table className="w-full border-collapse text-[16px] leading-tight">
                         <thead>
-                          <tr className="bg-slate-50 text-left text-[11px] text-slate-600">
+                          <tr className="bg-slate-50 text-center text-[15px] text-slate-600">
                             <th className="border border-slate-200 px-1 py-1 font-semibold">তারিখ</th>
                             <th className="border border-slate-200 px-1 py-1 font-semibold">বেতন</th>
                             <th className="border border-slate-200 px-1 py-1 font-semibold">বেতন স্কেল</th>

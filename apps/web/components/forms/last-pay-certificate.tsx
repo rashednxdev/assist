@@ -562,6 +562,7 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
                     <span>মোট =</span>
                     <span className="lpc-ledger-amt">{totalText}/-</span>
                   </div>
+                  <div className="lpc-ledger-words">কথায়- {takaSentence(totalText)}</div>
                 </>
               );
             })()}

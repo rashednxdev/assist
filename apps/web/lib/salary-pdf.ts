@@ -126,8 +126,7 @@ if (typeof window !== 'undefined') {
     void libsReady;
     void embeddedNikoshCss();
   };
-  if ('requestIdleCallback' in window) window.requestIdleCallback(warm);
-  else window.setTimeout(warm, 200);
+  window.requestIdleCallback(warm);
 }
 
 function loadPdfLibs(): Promise<PdfLibs> {

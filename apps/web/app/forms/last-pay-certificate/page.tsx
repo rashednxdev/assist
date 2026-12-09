@@ -146,7 +146,9 @@ function monthEnd(raw: string): string {
   const masked = maskDate(raw);
   const iso = formToIso(masked);
   if (!iso) return masked;
-  const [year, month] = iso.split('-').map(Number);
+  const year = Number(iso.slice(0, 4));
+  const month = Number(iso.slice(5, 7));
+  if (!Number.isFinite(year) || !Number.isFinite(month)) return masked;
   const last = new Date(year, month, 0).getDate();
   return isoToForm(`${year}-${String(month).padStart(2, '0')}-${String(last).padStart(2, '0')}`);
 }
@@ -218,7 +220,8 @@ function clampUntil(raw: string): string {
 /** 1 July dates strictly after the first date and strictly before the until-date. */
 function julyDatesBetween(startIso: string, untilIso: string): string[] {
   if (startIso >= untilIso) return [];
-  const [year] = startIso.split('-').map(Number);
+  const year = Number(startIso.slice(0, 4));
+  if (!Number.isFinite(year)) return [];
   let july = startIso < `${year}-07-01` ? `${year}-07-01` : `${year + 1}-07-01`;
   const dates = [startIso];
   while (july < untilIso && dates.length < 80) {

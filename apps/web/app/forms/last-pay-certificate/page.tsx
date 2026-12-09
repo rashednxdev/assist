@@ -2,19 +2,17 @@
 
 import { createContext, useContext, useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Calendar, Download, Eye } from 'lucide-react';
-import { NPS_2026, PAY_GRADES, type PayGrade } from '@ibas/shared-types';
+import { NPS_2015, NPS_2026, PAY_GRADES, type PayGrade } from '@ibas/shared-types';
 import { downloadFormPdf } from '@/lib/salary-pdf';
 import { Button } from '@/components/ui/button';
 import {
   LastPayCertificateSheet,
   ADDRESSEE_OFFICES,
   emptyLastPayCertificate,
-  emptyPosting,
   fiscalYearOptions,
   ledgerMonthLabels,
   type LastPayCertificateData,
   type LpcAdvance,
-  type LpcPosting,
   type LpcServiceRow,
 } from '@/components/forms/last-pay-certificate';
 
@@ -86,7 +84,7 @@ function yearOptions(): string[] {
   return years;
 }
 
-const EDUCATION_OPTIONS = ['০', '৫০০/-', '১০০০/-'];
+const EDUCATION_OPTIONS = ['০', '৫০০', '১০০০'];
 
 function toAsciiDigits(raw: string): string {
   return raw.replace(/[০-৯]/g, (d) => String(BN.indexOf(d)));
@@ -117,6 +115,10 @@ function nidDigits(raw: string): string {
   return toBnDigits(toAsciiDigits(raw).replace(/\D/g, '').slice(0, 17));
 }
 
+function moneyDigits(raw: string): string {
+  return toBnDigits(toAsciiDigits(raw).replace(/\D/g, ''));
+}
+
 function nidLengthOk(raw: string): boolean {
   const n = nidDigits(raw).length;
   return n === 10 || n === 17;
@@ -139,19 +141,127 @@ function formToIso(text: string): string {
   return `${match[3]}-${match[2]}-${match[1]}`;
 }
 
-const controlClass =
-  'peer h-11 w-full rounded-lg border border-[#c5d5e4] bg-white px-3 pb-1 pt-4 text-sm text-slate-900 outline-none transition focus:border-[#1566b8] focus:ring-2 focus:ring-[#1566b8]/20';
+function monthEnd(raw: string): string {
+  const masked = maskDate(raw);
+  const iso = formToIso(masked);
+  if (!iso) return masked;
+  const [year, month] = iso.split('-').map(Number);
+  const last = new Date(year, month, 0).getDate();
+  return isoToForm(`${year}-${String(month).padStart(2, '0')}-${String(last).padStart(2, '0')}`);
+}
 
-function FloatLabel({ text, filled }: { text: string; filled: boolean }) {
-  return (
-    <span
-      className={`pointer-events-none absolute left-3 right-9 truncate text-slate-500 transition-all peer-focus:top-1 peer-focus:translate-y-0 peer-focus:text-[10px] peer-focus:text-[#1566b8] ${
-        filled ? 'top-1 translate-y-0 text-[10px] text-[#1566b8]' : 'top-1/2 -translate-y-1/2 text-sm'
-      }`}
-    >
-      {text}
-    </span>
-  );
+type ServiceTouch = {
+  payManual: Set<string>;
+  scaleManual: Set<string>;
+  dateManual: Set<string>;
+  dateToManual: Set<number>;
+};
+
+function postingKey(serviceIndex: number, postingIndex: number): string {
+  return `${serviceIndex}:${postingIndex}`;
+}
+
+function scaleLabelFor(kind: '2015' | '2026', grade: PayGrade): string {
+  const steps = kind === '2015' ? NPS_2015[grade] : NPS_2026[grade];
+  const low = steps[0] ?? 0;
+  const high = steps[steps.length - 1] ?? low;
+  const year = kind === '2015' ? '২০১৫' : '২০২৬';
+  return `${year} ${GRADE_ORDINAL[grade]} (${bnMoney(low)} - ${bnMoney(high)})`;
+}
+
+const SERVICE_SCALE_OPTIONS = [
+  ...PAY_GRADES.map((grade) => scaleLabelFor('2015', grade)),
+  ...PAY_GRADES.map((grade) => scaleLabelFor('2026', grade)),
+];
+
+function payNumber(raw: string): number | null {
+  const digits = toAsciiDigits(raw).replace(/\D/g, '');
+  if (!digits) return null;
+  return Number(digits);
+}
+
+/** Lowest step index wins when one basic sits on more than one 2015 grade. */
+function matchNps2015(amount: number): { grade: PayGrade; index: number } | null {
+  let best: { grade: PayGrade; index: number } | null = null;
+  for (const grade of PAY_GRADES) {
+    const index = NPS_2015[grade].indexOf(amount);
+    if (index < 0) continue;
+    if (!best || index < best.index || (index === best.index && grade < best.grade)) best = { grade, index };
+  }
+  return best;
+}
+
+function uses2026Scale(dateText: string): boolean {
+  const iso = formToIso(dateText);
+  return iso !== '' && iso >= '2026-07-01';
+}
+
+function scaleForStep(grade: PayGrade, dateText: string): string {
+  return scaleLabelFor(uses2026Scale(dateText) ? '2026' : '2015', grade);
+}
+
+function todayIso(): string {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+/** A finished until-date cannot be later than today. Incomplete text is left as typed. */
+function clampUntil(raw: string): string {
+  const iso = formToIso(raw);
+  if (!iso) return raw;
+  return iso > todayIso() ? isoToForm(todayIso()) : raw;
+}
+
+/** 1 July dates strictly after the first date and strictly before the until-date. */
+function julyDatesBetween(startIso: string, untilIso: string): string[] {
+  if (startIso >= untilIso) return [];
+  const [year] = startIso.split('-').map(Number);
+  let july = startIso < `${year}-07-01` ? `${year}-07-01` : `${year + 1}-07-01`;
+  const dates = [startIso];
+  while (july < untilIso && dates.length < 80) {
+    dates.push(july);
+    july = `${Number(july.slice(0, 4)) + 1}-07-01`;
+  }
+  return dates;
+}
+
+function fillJulyDates(row: LpcServiceRow): LpcServiceRow {
+  const startIso = formToIso(row.date);
+  const untilIso = formToIso(row.dateTo);
+  if (!startIso || !untilIso) return { ...row, postings: [] };
+  const dates = julyDatesBetween(startIso, untilIso);
+  const postings = dates.map((iso, n) => {
+    const prev = row.postings[n];
+    return { date: isoToForm(iso), pay: prev?.pay ?? '', scale: prev?.scale ?? '' };
+  });
+  return { ...row, postings };
+}
+
+function applyPaySteps(row: LpcServiceRow, serviceIndex: number, touch: ServiceTouch): LpcServiceRow {
+  const firstPay = payNumber(row.postings[0]?.pay ?? '');
+  const match = firstPay == null ? null : matchNps2015(firstPay);
+  if (!match) return row;
+  const steps = NPS_2015[match.grade];
+  const last = steps.length - 1;
+  const postings = row.postings.map((posting, n) => {
+    const key = postingKey(serviceIndex, n);
+    const manualPay = n > 0 && touch.payManual.has(key);
+    const step = steps[Math.min(match.index + n, last)] ?? steps[last] ?? 0;
+    const pay = manualPay ? posting.pay : toBnDigits(String(step));
+    if (touch.scaleManual.has(key)) return { ...posting, pay };
+    const amount = payNumber(pay);
+    const own = manualPay ? (amount == null ? null : matchNps2015(amount)) : match;
+    if (!own || !posting.date) return { ...posting, pay, scale: manualPay ? posting.scale : '' };
+    return { ...posting, pay, scale: scaleForStep(own.grade, posting.date) };
+  });
+  return { ...row, postings };
+}
+
+function deriveService(row: LpcServiceRow, serviceIndex: number, touch: ServiceTouch, refillDates: boolean): LpcServiceRow {
+  const dated = refillDates ? fillJulyDates(row) : row;
+  return applyPaySteps(dated, serviceIndex, touch);
 }
 
 function RadioField({
@@ -159,18 +269,20 @@ function RadioField({
   value,
   options,
   onChange,
+  wide = false,
 }: {
   label: string;
   value: string;
   options: string[];
   onChange: (value: string) => void;
+  wide?: boolean;
 }) {
   return (
-    <fieldset className="rounded-lg border border-[#c5d5e4] px-3 py-2">
-      <legend className="px-1 text-[10px] font-semibold text-[#1566b8]">{label}</legend>
-      <div className="flex flex-wrap gap-x-3 gap-y-1">
+    <fieldset className={`lpc-choice${wide ? ' lpc-span' : ''}`}>
+      <legend>{label}</legend>
+      <div className="lpc-radio-row">
         {options.map((option) => (
-          <label key={option} className="inline-flex items-center gap-1.5 text-sm text-slate-900">
+          <label key={option} className="lpc-radio">
             <input
               type="radio"
               name={label}
@@ -251,6 +363,7 @@ function CellInput({
   onChange,
   className,
   inputMode,
+  onFocus,
 }: {
   memoryKey: string;
   label: string;
@@ -258,6 +371,7 @@ function CellInput({
   onChange: (value: string) => void;
   className: string;
   inputMode?: 'numeric';
+  onFocus?: () => void;
 }) {
   const suggest = useFieldSuggest(memoryKey);
   return (
@@ -267,8 +381,9 @@ function CellInput({
         aria-label={label}
         inputMode={inputMode}
         value={value}
+        onFocus={onFocus}
         onChange={(e) => onChange(e.target.value)}
-        className={className}
+        className={`font-bold ${className}`}
       />
       <SuggestList id={suggest.listId} values={suggest.values} />
     </>
@@ -281,25 +396,33 @@ function Field({
   onChange,
   kind = 'text',
   options = [],
+  max,
+  wide = false,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
-  kind?: 'text' | 'date' | 'select' | 'locked';
+  kind?: 'text' | 'date' | 'select' | 'locked' | 'money';
   options?: string[];
+  max?: string;
+  wide?: boolean;
 }) {
-  const filled = value.trim().length > 0;
   const suggest = useFieldSuggest(label);
+  const box = [
+    'lpc-field',
+    wide ? 'lpc-span' : '',
+    kind === 'locked' ? 'is-locked' : '',
+    kind === 'date' ? 'lpc-field-date' : '',
+    kind === 'select' ? 'lpc-field-select' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   if (kind === 'select') {
     return (
-      <label className="relative block">
-        <select
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className={`${controlClass} appearance-none bg-[length:12px] bg-[right_0.7rem_center] bg-no-repeat pr-8`}
-          style={{ backgroundImage: 'linear-gradient(45deg,transparent 50%,#64748b 50%),linear-gradient(135deg,#64748b 50%,transparent 50%)', backgroundSize: '6px 6px, 6px 6px', backgroundPosition: 'calc(100% - 14px) 18px, calc(100% - 8px) 18px' }}
-        >
+      <label className={box}>
+        <span className="lpc-field-label">{label}</span>
+        <select value={value} onChange={(e) => onChange(e.target.value)} className="lpc-field-control">
           <option value="">{''}</option>
           {options.map((option) => (
             <option key={option} value={option}>
@@ -307,50 +430,50 @@ function Field({
             </option>
           ))}
         </select>
-        <FloatLabel text={label} filled={filled} />
       </label>
     );
   }
 
   if (kind === 'date') {
     return (
-      <label className="relative block">
+      <label className={box}>
+        <span className="lpc-field-label">{label}</span>
         <input
           {...suggest.bind}
           value={value}
           inputMode="numeric"
-          placeholder=" "
+          placeholder="dd-mm-yyyy"
           onChange={(e) => onChange(maskDate(e.target.value))}
-          className={`${controlClass} pr-10 placeholder:text-transparent`}
+          className="lpc-field-control"
         />
         <SuggestList id={suggest.listId} values={suggest.values} />
-        <FloatLabel text={`${label} (dd-mm-yyyy)`} filled={filled} />
-        <Calendar className="pointer-events-none absolute right-2.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-[#1566b8]" />
+        <Calendar className="lpc-field-icon" aria-hidden />
         <input
           type="date"
           tabIndex={-1}
           aria-label={`${label} তারিখ`}
           value={formToIso(value)}
+          max={max}
           onChange={(e) => onChange(isoToForm(e.target.value))}
           onClick={(e) => e.currentTarget.showPicker?.()}
-          className="absolute right-1 top-1/2 z-20 h-9 w-9 -translate-y-1/2 cursor-pointer opacity-0"
+          className="lpc-field-picker"
         />
       </label>
     );
   }
 
   return (
-    <label className="relative block">
+    <label className={box}>
+      <span className="lpc-field-label">{label}</span>
       <input
         {...(kind === 'locked' ? {} : suggest.bind)}
         value={value}
         readOnly={kind === 'locked'}
         aria-readonly={kind === 'locked' || undefined}
         tabIndex={kind === 'locked' ? -1 : undefined}
-        placeholder=" "
         onChange={(e) => {
           if (kind === 'locked') return;
-          onChange(toBnDigits(e.target.value));
+          onChange(kind === 'money' ? moneyDigits(e.target.value) : toBnDigits(e.target.value));
         }}
         onPaste={(e) => {
           if (kind === 'locked') e.preventDefault();
@@ -358,10 +481,10 @@ function Field({
         onKeyDown={(e) => {
           if (kind === 'locked') e.preventDefault();
         }}
-        className={`${controlClass} placeholder:text-transparent ${kind === 'locked' ? 'cursor-default bg-slate-100 text-slate-800 focus:border-[#c5d5e4] focus:ring-0' : ''}`}
+        inputMode={kind === 'money' ? 'numeric' : undefined}
+        className="lpc-field-control"
       />
       {kind === 'locked' ? null : <SuggestList id={suggest.listId} values={suggest.values} />}
-      <FloatLabel text={label} filled={filled || kind === 'locked'} />
     </label>
   );
 }
@@ -403,18 +526,16 @@ function ScaledPreview({ children }: { children: ReactNode }) {
 function Block({
   title,
   open,
-  cols,
   children,
 }: {
   title: string;
   open?: boolean;
-  cols?: string;
   children: ReactNode;
 }) {
   return (
-    <details open={open} className="rounded-xl border border-[#d7e4ee] bg-white p-3">
-      <summary className="cursor-pointer text-sm font-bold text-[#0a2f5b]">{title}</summary>
-      <div className={`mt-2 grid gap-2 ${cols ?? ''}`}>{children}</div>
+    <details open={open} className="lpc-block">
+      <summary>{title}</summary>
+      <div className="lpc-grid">{children}</div>
     </details>
   );
 }
@@ -442,21 +563,68 @@ export default function LastPayCertificatePage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sheetPage, setSheetPage] = useState<1 | 2>(1);
+  const [today, setToday] = useState('');
   const sheetRef = useRef<HTMLDivElement>(null);
   const years = yearOptions();
   const fiscalYears = fiscalYearOptions();
   const ledgerMonths = ledgerMonthLabels(data.ledgerYear);
   const suggestions = useSuggestions();
+  const ledgerSource = useRef<number | null>(null);
+
+  useEffect(() => {
+    setToday(todayIso());
+  }, []);
+  const payManual = useRef<Set<string>>(new Set());
+  const scaleManual = useRef<Set<string>>(new Set());
+  const dateManual = useRef<Set<string>>(new Set());
+  const dateToManual = useRef<Set<number>>(new Set());
+
+  function touch(): ServiceTouch {
+    return {
+      payManual: payManual.current,
+      scaleManual: scaleManual.current,
+      dateManual: dateManual.current,
+      dateToManual: dateToManual.current,
+    };
+  }
+
+  function trimServiceTouch(serviceIndex: number, length: number) {
+    for (const memory of [payManual.current, scaleManual.current, dateManual.current]) {
+      for (const key of [...memory]) {
+        if (!key.startsWith(`${serviceIndex}:`)) continue;
+        const index = Number(key.slice(key.indexOf(':') + 1));
+        if (index >= length) memory.delete(key);
+      }
+    }
+  }
 
   function set<K extends keyof LastPayCertificateData>(key: K, value: LastPayCertificateData[K]) {
     setData((prev) => ({ ...prev, [key]: value }));
   }
 
   function setLedger(index: number, value: string) {
+    ledgerSource.current = index;
     setData((prev) => ({
       ...prev,
       ledgerAmounts: prev.ledgerAmounts.map((amount, i) => (i === index ? value : amount)),
     }));
+  }
+
+  function fillLedgerTo(index: number) {
+    const from = ledgerSource.current;
+    if (from == null || index <= from) return;
+    setData((prev) => {
+      const value = prev.ledgerAmounts[from] ?? '';
+      let changed = false;
+      const ledgerAmounts = prev.ledgerAmounts.map((amount, i) => {
+        if (i > from && i <= index && amount !== value) {
+          changed = true;
+          return value;
+        }
+        return amount;
+      });
+      return changed ? { ...prev, ledgerAmounts } : prev;
+    });
   }
 
   function setAdvance(index: number, key: keyof LpcAdvance, value: string) {
@@ -473,24 +641,64 @@ export default function LastPayCertificatePage() {
     }));
   }
 
-  function setPosting(index: number, postingIndex: number, key: keyof LpcPosting, value: string) {
+  function setServiceDate(index: number, value: string) {
+    const masked = maskDate(value);
     setData((prev) => ({
       ...prev,
-      service: prev.service.map((row, i) =>
-        i === index
-          ? {
-              ...row,
-              postings: row.postings.map((posting, n) => (n === postingIndex ? { ...posting, [key]: value } : posting)),
-            }
-          : row,
-      ),
+      service: prev.service.map((row, i) => {
+        if (i !== index) return row;
+        const next = deriveService({ ...row, date: masked }, i, touch(), true);
+        trimServiceTouch(i, next.postings.length);
+        return next;
+      }),
     }));
   }
 
-  function addPosting(index: number) {
+  function setServiceDateTo(index: number, value: string) {
+    const masked = clampUntil(maskDate(value));
+    const digits = toAsciiDigits(masked).replace(/\D/g, '');
+    if (digits) dateToManual.current.add(index);
+    else dateToManual.current.delete(index);
     setData((prev) => ({
       ...prev,
-      service: prev.service.map((row, i) => (i === index ? { ...row, postings: [...row.postings, emptyPosting()] } : row)),
+      service: prev.service.map((row, i) => {
+        if (i !== index) return row;
+        const next = deriveService({ ...row, dateTo: digits ? masked : '' }, i, touch(), true);
+        trimServiceTouch(i, next.postings.length);
+        return next;
+      }),
+    }));
+  }
+
+  function setPostingPay(index: number, postingIndex: number, value: string) {
+    const amount = moneyDigits(value);
+    const key = postingKey(index, postingIndex);
+    if (postingIndex > 0) {
+      if (amount) payManual.current.add(key);
+      else payManual.current.delete(key);
+    }
+    setData((prev) => ({
+      ...prev,
+      service: prev.service.map((row, i) => {
+        if (i !== index) return row;
+        const postings = row.postings.map((posting, n) => (n === postingIndex ? { ...posting, pay: amount } : posting));
+        return applyPaySteps({ ...row, postings }, i, touch());
+      }),
+    }));
+  }
+
+  function setPostingScale(index: number, postingIndex: number, value: string) {
+    const key = postingKey(index, postingIndex);
+    if (value) scaleManual.current.add(key);
+    else scaleManual.current.delete(key);
+    setData((prev) => ({
+      ...prev,
+      service: prev.service.map((row, i) => {
+        if (i !== index) return row;
+        const postings = row.postings.map((posting, n) => (n === postingIndex ? { ...posting, scale: value } : posting));
+        const next = { ...row, postings };
+        return value ? next : applyPaySteps(next, i, touch());
+      }),
     }));
   }
 
@@ -540,7 +748,7 @@ export default function LastPayCertificatePage() {
       {error ? <p className="text-sm text-rose-700">{error}</p> : null}
 
       <div className={`mt-4 grid min-h-0 min-w-0 flex-1 gap-6 ${preview ? 'grid-rows-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,420px)_minmax(0,1fr)] xl:grid-rows-1' : ''}`}>
-        <form className="flex min-h-0 min-w-0 flex-col overflow-hidden" autoComplete="on" onSubmit={(e) => e.preventDefault()} onKeyDown={onFormKeyDown}>
+        <form className="lpc-form flex min-h-0 min-w-0 flex-col overflow-hidden" autoComplete="on" onSubmit={(e) => e.preventDefault()} onKeyDown={onFormKeyDown}>
           <div className="grid shrink-0 grid-cols-2 gap-2">
             <button
               type="button"
@@ -558,16 +766,16 @@ export default function LastPayCertificatePage() {
             </button>
           </div>
 
-          <div className="mt-3 min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1">
+          <div className="lpc-blocks mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
           {sheetPage === 1 ? (
             <>
-              <Block title="০। প্রাথমিক তথ্য" open cols="sm:grid-cols-2">
+              <Block title="০। প্রাথমিক তথ্য" open>
                 <Field label="জাতীয় পরিচয় পত্র নম্বর" value={data.nid} onChange={(v) => set('nid', nidDigits(v))} />
                 {data.nid && !nidLengthOk(data.nid) ? (
-                  <p className="text-xs text-rose-700 sm:col-span-2">জাতীয় পরিচয়পত্র ১০ অথবা ১৭ সংখ্যার হতে হবে।</p>
+                  <p className="lpc-hint lpc-span">জাতীয় পরিচয়পত্র ১০ অথবা ১৭ সংখ্যার হতে হবে।</p>
                 ) : null}
                 <Field label="ভেরিফিকেশন নম্বর" value={data.verificationNo} onChange={(v) => set('verificationNo', v)} />
-                <div className="overflow-x-auto sm:col-span-2">
+                <div className="lpc-span overflow-x-auto">
                   <table className="w-full border-collapse text-[12px] leading-tight">
                     <thead>
                       <tr className="bg-slate-50 text-left text-[11px] text-slate-600">
@@ -597,7 +805,7 @@ export default function LastPayCertificatePage() {
                                 label={`${name} রেজিষ্টার — ${label}`}
                                 value={value}
                                 onChange={(v) => set(key, v)}
-                                className="h-8 w-full min-w-[4rem] rounded border border-transparent px-1 text-[13px] outline-none focus:border-[#1566b8] focus:ring-1 focus:ring-[#1566b8]/30"
+                                className="lpc-cell"
                               />
                             </td>
                           ))}
@@ -609,12 +817,14 @@ export default function LastPayCertificatePage() {
               </Block>
 
               <Block title="১। বদলী সংক্রান্ত তথ্য" open>
-                <Field label="জনাব/বেগম" value={data.name} onChange={(v) => set('name', v)} />
-                <Field label="ক. বদলীর আদেশ নম্বর ও তারিখ" value={data.order} onChange={(v) => set('order', v)} />
-                <Field label="খ. কর্মরত অফিসের নাম" value={data.workingOffice} onChange={(v) => set('workingOffice', v)} />
-                <Field label="গ. বদলীকৃত অফিসের নাম" value={data.transferredOffice} onChange={(v) => set('transferredOffice', v)} />
-                <Field label="ঘ. দায়িত্বভার প্রদান/অব্যাহতির তারিখ" kind="date" value={data.relievingDate} onChange={(v) => set('relievingDate', v)} />
+                <Field wide label="জনাব/বেগম" value={data.name} onChange={(v) => set('name', v)} />
+                <Field label="ক. বদলীর আদেশ নম্বর" value={data.order} onChange={(v) => set('order', v)} />
+                <Field label="ক. বদলীর তারিখ" kind="date" value={data.orderDate} onChange={(v) => set('orderDate', v)} />
+                <Field wide label="খ. কর্মরত অফিসের নাম" value={data.workingOffice} onChange={(v) => set('workingOffice', v)} />
+                <Field wide label="গ. বদলীকৃত অফিসের নাম" value={data.transferredOffice} onChange={(v) => set('transferredOffice', v)} />
+                <Field wide label="ঘ. দায়িত্বভার প্রদান/অব্যাহতির তারিখ" kind="date" value={data.relievingDate} onChange={(v) => set('relievingDate', v)} />
                 <Field
+                  wide
                   label="চ. বেতন স্কেল"
                   kind="select"
                   value={data.payScale}
@@ -623,54 +833,55 @@ export default function LastPayCertificatePage() {
                 />
               </Block>
 
-              <Block title="২। পরিশোধিত বেতন-ভাতা" cols="sm:grid-cols-2">
-                <Field label="তারিখ পর্যন্ত" kind="date" value={data.paidThrough} onChange={(v) => set('paidThrough', v)} />
-                <Field label="ক. (৩১১১১০১) মূল বেতন" value={data.basic} onChange={(v) => set('basic', v)} />
-                <Field label="খ. (৩১১১৩৫২) বিশেষ সুবিধা" value={data.special} onChange={(v) => set('special', v)} />
-                <Field label="গ. (৩১১১৩১০) বাড়ি ভাড়া ভাতা" value={data.house} onChange={(v) => set('house', v)} />
-                <Field label="ঘ. (৩২১১১০৬) আপ্যায়ন ভাতা" value={data.duty} onChange={(v) => set('duty', v)} />
+              <Block title="২। পরিশোধিত বেতন-ভাতা">
+                <Field label="তারিখ পর্যন্ত" kind="date" value={data.paidThrough} onChange={(v) => set('paidThrough', monthEnd(v))} />
+                <Field label="ক. (৩১১১১০১) মূল বেতন" kind="money" value={data.basic} onChange={(v) => set('basic', v)} />
+                <Field label="খ. (৩১১১৩৫২) বিশেষ সুবিধা" kind="money" value={data.special} onChange={(v) => set('special', v)} />
+                <Field label="গ. (৩১১১৩১০) বাড়ি ভাড়া ভাতা" kind="money" value={data.house} onChange={(v) => set('house', v)} />
+                <Field label="ঘ. (৩২১১১০৬) আপ্যায়ন ভাতা" kind="money" value={data.duty} onChange={(v) => set('duty', v)} />
                 <RadioField
+                  wide
                   label="চ. (৩১১১৩০৬) শিক্ষা ভাতা"
                   value={data.education}
                   options={EDUCATION_OPTIONS}
                   onChange={(v) => set('education', v)}
                 />
-                <Field label="ছ. (৩১১১৩০১) দায়িত্ব ভাতা" value={data.transport} onChange={(v) => set('transport', v)} />
-                <Field label="জ. (৩১১১৩১২) মোবাইল ভাতা" value={data.tiffin} onChange={(v) => set('tiffin', v)} />
-                <Field label="ঝ. (৩১১১৩১৩) টেলিফোন নগদায়ন ভাতা" value={data.other} onChange={(v) => set('other', v)} />
-                <Field label="ঞ." value={data.allowanceJ} onChange={(v) => set('allowanceJ', v)} />
+                <Field label="ছ. (৩১১১৩০১) দায়িত্ব ভাতা" kind="money" value={data.transport} onChange={(v) => set('transport', v)} />
+                <Field label="জ. (৩১১১৩১২) মোবাইল ভাতা" kind="money" value={data.tiffin} onChange={(v) => set('tiffin', v)} />
+                <Field label="ঝ. (৩১১১৩১৩) টেলিফোন নগদায়ন ভাতা" kind="money" value={data.other} onChange={(v) => set('other', v)} />
+                <Field label="ঞ." kind="money" value={data.allowanceJ} onChange={(v) => set('allowanceJ', v)} />
               </Block>
 
-              <Block title="৩। কর্তন" cols="sm:grid-cols-2">
-                <Field label="গ. (৩৮২১১০৩) পৌর কর" value={data.gi} onChange={(v) => set('gi', v)} />
-                <Field label="ঘ. (৮১৭২৪০১) গ্যাস ভাড়া" value={data.houseRentDed} onChange={(v) => set('houseRentDed', v)} />
-                <Field label="ঙ. (১৪২২৪০৪) পানি/পয়ঃপ্রনালী" value={data.water} onChange={(v) => set('water', v)} />
-                <Field label="ছ. (১১১১১০১) আয়কর" value={data.incomeTax} onChange={(v) => set('incomeTax', v)} />
-                <Field label="জ. (৮১১২২০১) জিপিএফ" value={data.gpfContrib} onChange={(v) => set('gpfContrib', v)} />
-                <Field label="ঝ." value={data.dedI} onChange={(v) => set('dedI', v)} />
-                <Field label="ঞ." value={data.dedJ} onChange={(v) => set('dedJ', v)} />
+              <Block title="৩। কর্তন">
+                <Field label="গ. (৩৮২১১০৩) পৌর কর" kind="money" value={data.gi} onChange={(v) => set('gi', v)} />
+                <Field label="ঘ. (৮১৭২৪০১) গ্যাস ভাড়া" kind="money" value={data.houseRentDed} onChange={(v) => set('houseRentDed', v)} />
+                <Field label="ঙ. (১৪২২৪০৪) পানি/পয়ঃপ্রনালী" kind="money" value={data.water} onChange={(v) => set('water', v)} />
+                <Field label="ছ. (১১১১১০১) আয়কর" kind="money" value={data.incomeTax} onChange={(v) => set('incomeTax', v)} />
+                <Field label="জ. (৮১১২২০১) জিপিএফ" kind="money" value={data.gpfContrib} onChange={(v) => set('gpfContrib', v)} />
+                <Field label="ঝ." kind="money" value={data.dedI} onChange={(v) => set('dedI', v)} />
+                <Field label="ঞ." kind="money" value={data.dedJ} onChange={(v) => set('dedJ', v)} />
               </Block>
 
-              <Block title="৪। ছুটিতে বেতন" cols="sm:grid-cols-3">
+              <Block title="৪। ছুটিতে বেতন">
                 <Field label="পূর্ণ হইতে" kind="date" value={data.fullFrom1} onChange={(v) => set('fullFrom1', v)} />
                 <Field label="পূর্ণ পর্যন্ত" kind="date" value={data.fullTo1} onChange={(v) => set('fullTo1', v)} />
-                <Field label="পূর্ণ মাসিক" value={data.fullAmt1} onChange={(v) => set('fullAmt1', v)} />
+                <Field label="পূর্ণ মাসিক" kind="money" value={data.fullAmt1} onChange={(v) => set('fullAmt1', v)} />
                 <Field label="অর্ধ হইতে" kind="date" value={data.halfFrom1} onChange={(v) => set('halfFrom1', v)} />
                 <Field label="অর্ধ পর্যন্ত" kind="date" value={data.halfTo1} onChange={(v) => set('halfTo1', v)} />
-                <Field label="অর্ধ মাসিক" value={data.halfAmt1} onChange={(v) => set('halfAmt1', v)} />
+                <Field label="অর্ধ মাসিক" kind="money" value={data.halfAmt1} onChange={(v) => set('halfAmt1', v)} />
               </Block>
 
-              <Block title="৫। ভবিষ্য তহবিল" cols="sm:grid-cols-2">
+              <Block title="৫। ভবিষ্য তহবিল">
                 <Field label="ক. হিসাব নম্বর" value={data.policyNo} onChange={(v) => set('policyNo', v)} />
                 <Field label="খ. মাসিক চাঁদার হার" value={data.premiumRate} onChange={(v) => set('premiumRate', v)} />
                 <Field label="ঘ. সমাপনী সাল" kind="select" value={data.balanceYear} options={years} onChange={(v) => set('balanceYear', v)} />
-                <Field label="ঘ. সমাপনী স্থিতি" value={data.balanceAmount} onChange={(v) => set('balanceAmount', v)} />
+                <Field label="ঘ. সমাপনী স্থিতি" kind="money" value={data.balanceAmount} onChange={(v) => set('balanceAmount', v)} />
                 <Field label="ঙ. জমা হইতে সাল" kind="select" value={data.intFromYear} options={years} onChange={(v) => set('intFromYear', v)} />
                 <Field label="ঙ. জমা হইতে মাস" kind="select" value={data.intFromMonth} options={BN_MONTHS} onChange={(v) => set('intFromMonth', v)} />
                 <Field label="ঙ. জমা পর্যন্ত সাল" kind="select" value={data.intToYear} options={years} onChange={(v) => set('intToYear', v)} />
                 <Field label="ঙ. জমা পর্যন্ত মাস" kind="select" value={data.intToMonth} options={BN_MONTHS} onChange={(v) => set('intToMonth', v)} />
-                <Field label="মাস পর্যন্ত জমা" value={data.intTotal} onChange={(v) => set('intTotal', v)} />
-                <div className="sm:col-span-2 overflow-x-auto">
+                <Field label="মাস পর্যন্ত জমা" kind="money" value={data.intTotal} onChange={(v) => set('intTotal', v)} />
+                <div className="lpc-span overflow-x-auto">
                   <table className="w-full border-collapse text-[11px] leading-tight">
                     <thead>
                       <tr className="bg-slate-50 text-left text-[10px] text-slate-600">
@@ -702,8 +913,8 @@ export default function LastPayCertificatePage() {
                                 memoryKey={`অগ্রিম ${label}`}
                                 label={`${['১ম', '২য়', '৩য়', '৪র্থ'][i]} অগ্রিম ${label}`}
                                 value={value}
-                                onChange={(v) => setAdvance(i, key, toBnDigits(v))}
-                                className="h-7 w-full min-w-[3.2rem] rounded border border-transparent px-1 text-[11px] outline-none focus:border-[#1566b8] focus:ring-1 focus:ring-[#1566b8]/30"
+                                onChange={(v) => setAdvance(i, key, key === 'sanctioned' || key === 'interest' ? moneyDigits(v) : toBnDigits(v))}
+                                className="lpc-cell"
                               />
                             </td>
                           ))}
@@ -714,9 +925,9 @@ export default function LastPayCertificatePage() {
                 </div>
               </Block>
 
-              <Block title="৬। গৃহনির্মাণ অগ্রিম" cols="sm:grid-cols-2">
-                <Field label="পরিমাণ" value={data.provAmount} onChange={(v) => set('provAmount', v)} />
-                <Field label="আদেশ নম্বর ও তারিখ" value={data.provOrder} onChange={(v) => set('provOrder', v)} />
+              <Block title="৬। গৃহনির্মাণ অগ্রিম">
+                <Field label="পরিমাণ" kind="money" value={data.provAmount} onChange={(v) => set('provAmount', v)} />
+                <Field wide label="আদেশ নম্বর ও তারিখ" value={data.provOrder} onChange={(v) => set('provOrder', v)} />
                 <Field label="মোট কিস্তি" value={data.provInstallments} onChange={(v) => set('provInstallments', v)} />
                 <Field label="আরম্ভের মাস (আদেশ)" value={data.provMonthsWords} onChange={(v) => set('provMonthsWords', v)} />
                 <Field label="সাল" value={data.provRecoveredYear} onChange={(v) => set('provRecoveredYear', v)} />
@@ -725,10 +936,10 @@ export default function LastPayCertificatePage() {
                 <Field label="সুদের হার" value={data.provInterest} onChange={(v) => set('provInterest', v)} />
                 <Field label="দণ্ড সুদ" value={data.provPenal} onChange={(v) => set('provPenal', v)} />
                 <Field label="আদায়কৃত কিস্তি" value={data.provRecoveredInst} onChange={(v) => set('provRecoveredInst', v)} />
-                <Field label="আদায়কৃত টাকা" value={data.provRecoveredAmt} onChange={(v) => set('provRecoveredAmt', v)} />
+                <Field label="আদায়কৃত টাকা" kind="money" value={data.provRecoveredAmt} onChange={(v) => set('provRecoveredAmt', v)} />
                 <Field label="আদায়যোগ্য কিস্তি" value={data.provDueInst} onChange={(v) => set('provDueInst', v)} />
-                <Field label="আদায়যোগ্য টাকা" value={data.provDueAmt} onChange={(v) => set('provDueAmt', v)} />
-                <Field label="অর্জিত সুদ" value={data.provInterestDue} onChange={(v) => set('provInterestDue', v)} />
+                <Field label="আদায়যোগ্য টাকা" kind="money" value={data.provDueAmt} onChange={(v) => set('provDueAmt', v)} />
+                <Field label="অর্জিত সুদ" kind="money" value={data.provInterestDue} onChange={(v) => set('provInterestDue', v)} />
               </Block>
 
               <Block title="লেজার কার্ড" open>
@@ -739,18 +950,19 @@ export default function LastPayCertificatePage() {
                   options={fiscalYears}
                   onChange={(v) => set('ledgerYear', v)}
                 />
-                <div className="grid grid-cols-1 gap-1.5 border-b border-slate-300 pb-2 sm:col-span-2 sm:grid-cols-2">
+                <div className="lpc-span lpc-ledger-input">
                   {ledgerMonths.map((month, i) => (
-                    <label key={month} className="flex items-center gap-1 text-[12px]">
-                      <span className="w-[6.6rem] shrink-0 font-semibold text-slate-700">{month} =</span>
+                    <label key={month} className="lpc-ledger-line">
+                      <span className="lpc-ledger-month">{month} =</span>
                       <CellInput
                         memoryKey="লেজার টাকা"
                         label={`${month} টাকা`}
                         value={data.ledgerAmounts[i] ?? ''}
-                        onChange={(v) => setLedger(i, toBnDigits(v))}
-                        className="h-7 w-[4.5rem] rounded border border-slate-200 px-1 text-[12px] outline-none focus:border-[#1566b8] focus:ring-1 focus:ring-[#1566b8]/30"
+                        onFocus={() => fillLedgerTo(i)}
+                        onChange={(v) => setLedger(i, moneyDigits(v))}
+                        className="lpc-cell lpc-cell-amt"
                       />
-                      <span className="text-slate-600">/-</span>
+                      <span>/-</span>
                     </label>
                   ))}
                 </div>
@@ -758,9 +970,9 @@ export default function LastPayCertificatePage() {
             </>
           ) : (
             <>
-              <Block title="৭। মোটর কার/সাইকেল অগ্রিম" open cols="sm:grid-cols-2">
-                <Field label="ক. পরিমাণ" value={data.motorAmount} onChange={(v) => set('motorAmount', v)} />
-                <Field label="খ. আদেশ নম্বর ও তারিখ" value={data.motorOrder} onChange={(v) => set('motorOrder', v)} />
+              <Block title="৭। মোটর কার/সাইকেল অগ্রিম" open>
+                <Field label="ক. পরিমাণ" kind="money" value={data.motorAmount} onChange={(v) => set('motorAmount', v)} />
+                <Field wide label="খ. আদেশ নম্বর ও তারিখ" value={data.motorOrder} onChange={(v) => set('motorOrder', v)} />
                 <Field label="গ. মোট কিস্তি" value={data.motorInstallments} onChange={(v) => set('motorInstallments', v)} />
                 <Field label="ঘ. কর্তন আরম্ভের মাস" value={data.motorMonthsWords} onChange={(v) => set('motorMonthsWords', v)} />
                 <Field label="ঘ. সাল" value={data.motorStartYear} onChange={(v) => set('motorStartYear', v)} />
@@ -769,25 +981,25 @@ export default function LastPayCertificatePage() {
                 <Field label="চ. সুদের হার" value={data.motorInterest} onChange={(v) => set('motorInterest', v)} />
                 <Field label="ছ. দণ্ড সুদের হার" value={data.motorPenal} onChange={(v) => set('motorPenal', v)} />
                 <Field label="জ. আদায়কৃত কিস্তি" value={data.motorRecoveredInst} onChange={(v) => set('motorRecoveredInst', v)} />
-                <Field label="জ. আদায়কৃত টাকা" value={data.motorRecoveredAmt} onChange={(v) => set('motorRecoveredAmt', v)} />
+                <Field label="জ. আদায়কৃত টাকা" kind="money" value={data.motorRecoveredAmt} onChange={(v) => set('motorRecoveredAmt', v)} />
                 <Field label="ঝ. আদায়যোগ্য কিস্তি" value={data.motorDueInst} onChange={(v) => set('motorDueInst', v)} />
-                <Field label="ঝ. আদায়যোগ্য টাকা" value={data.motorDueAmt} onChange={(v) => set('motorDueAmt', v)} />
-                <Field label="ঞ. অর্জিত সুদ" value={data.motorInterestDue} onChange={(v) => set('motorInterestDue', v)} />
+                <Field label="ঝ. আদায়যোগ্য টাকা" kind="money" value={data.motorDueAmt} onChange={(v) => set('motorDueAmt', v)} />
+                <Field label="ঞ. অর্জিত সুদ" kind="money" value={data.motorInterestDue} onChange={(v) => set('motorInterestDue', v)} />
               </Block>
 
-              <Block title="৮। ভ্রমণ/দৈনিক ভাতা অগ্রিম" cols="sm:grid-cols-2">
-                <Field label="পরিমাণ" value={data.welfareAmount} onChange={(v) => set('welfareAmount', v)} />
+              <Block title="৮। ভ্রমণ/দৈনিক ভাতা অগ্রিম">
+                <Field label="পরিমাণ" kind="money" value={data.welfareAmount} onChange={(v) => set('welfareAmount', v)} />
               </Block>
 
-              <Block title="৯। অগ্রিম বেতন" cols="sm:grid-cols-2">
-                <Field label="পরিমাণ" value={data.advancePay} onChange={(v) => set('advancePay', v)} />
+              <Block title="৯। অগ্রিম বেতন">
+                <Field label="পরিমাণ" kind="money" value={data.advancePay} onChange={(v) => set('advancePay', v)} />
                 <Field label="কিস্তির সংখ্যা" value={data.advanceSource} onChange={(v) => set('advanceSource', v)} />
               </Block>
 
-              <Block title="১০। প্রাপ্য ছুটি" cols="sm:grid-cols-2">
+              <Block title="১০। প্রাপ্য ছুটি">
                 <Field label="খ্রি: হতে" kind="date" value={data.leaveFrom} onChange={(v) => set('leaveFrom', v)} />
                 <Field label="খ্রি: তারিখ পর্যন্ত" kind="date" value={data.leaveUpto} onChange={(v) => set('leaveUpto', v)} />
-                <div className="overflow-x-auto sm:col-span-2">
+                <div className="lpc-span overflow-x-auto">
                   <table className="w-full border-collapse text-[12px] leading-tight">
                     <thead>
                       <tr className="bg-slate-50 text-left text-[11px] text-slate-600">
@@ -820,7 +1032,7 @@ export default function LastPayCertificatePage() {
                                 inputMode="numeric"
                                 value={value}
                                 onChange={(v) => set(key, leaveSpan(v, max))}
-                                className="h-8 w-full min-w-[3rem] rounded border border-transparent px-1 text-[13px] outline-none focus:border-[#1566b8] focus:ring-1 focus:ring-[#1566b8]/30"
+                                className="lpc-cell"
                               />
                             </td>
                           ))}
@@ -831,31 +1043,25 @@ export default function LastPayCertificatePage() {
                 </div>
               </Block>
 
-              <Block title="১১। অননুমোদিত ছুটি" cols="sm:grid-cols-2">
+              <Block title="১১। অননুমোদিত ছুটি">
                 <Field label="তারিখ হইতে" kind="date" value={data.extraFrom} onChange={(v) => set('extraFrom', v)} />
                 <Field label="পর্যন্ত" kind="date" value={data.extraTo} onChange={(v) => set('extraTo', v)} />
               </Block>
 
-              <Block title="১২। চাকরির বিবরণী ও স্বাক্ষর" cols="sm:grid-cols-2">
+              <Block title="১২। চাকরির বিবরণী ও স্বাক্ষর">
                 <Field label="ক. প্রথম যোগদান" kind="date" value={data.firstJoin} onChange={(v) => set('firstJoin', v)} />
                 <Field label="খ. বর্তমান পদে যোগদান" kind="date" value={data.currentJoin} onChange={(v) => set('currentJoin', v)} />
                 <Field label="গ. জন্ম তারিখ" kind="date" value={data.birthDate} onChange={(v) => set('birthDate', v)} />
                 {data.service.slice(0, 1).map((row, i) => (
-                  <div key={i} className="grid gap-2 border-t border-slate-100 pt-2 sm:col-span-2">
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <Field label="চাকুরিস্থল" value={row.post} onChange={(v) => setService(i, 'post', v)} />
-                      <Field label="স্থায়ী নিয়োগ" value={row.permanent} onChange={(v) => setService(i, 'permanent', v)} />
+                  <div key={i} className="lpc-span lpc-service-editor">
+                    <Field wide label="চাকুরিস্থল" value={row.post} onChange={(v) => setService(i, 'post', v)} />
+                    <Field wide label="স্থায়ী নিয়োগ" value={row.permanent} onChange={(v) => setService(i, 'permanent', v)} />
+                    <div className="lpc-date-pair">
+                      <Field label="তারিখ" kind="date" value={row.date} onChange={(v) => setServiceDate(i, v)} />
+                      <span className="lpc-date-join">হতে</span>
+                      <Field label="তারিখ পর্যন্ত" kind="date" max={today || undefined} value={row.dateTo} onChange={(v) => setServiceDateTo(i, v)} />
                     </div>
-                    <div className="flex items-end gap-2">
-                      <div className="min-w-0 flex-1">
-                        <Field label="তারিখ" kind="date" value={row.date} onChange={(v) => setService(i, 'date', v)} />
-                      </div>
-                      <span className="shrink-0 pb-3 text-sm font-semibold text-slate-700">হতে</span>
-                      <div className="min-w-0 flex-1">
-                        <Field label="তারিখ পর্যন্ত" kind="date" value={row.dateTo} onChange={(v) => setService(i, 'dateTo', v)} />
-                      </div>
-                    </div>
-                    <Field label="অফিসিয়েটিং নিয়োগ" value={row.payScale} onChange={(v) => setService(i, 'payScale', v)} />
+                    <Field wide label="অফিসিয়েটিং নিয়োগ" value={row.payScale} onChange={(v) => setService(i, 'payScale', v)} />
                     <div className="overflow-x-auto">
                       <table className="w-full border-collapse text-[11px] leading-tight">
                         <thead>
@@ -868,47 +1074,27 @@ export default function LastPayCertificatePage() {
                         <tbody>
                           {row.postings.map((posting, n) => (
                             <tr key={n}>
-                              <td className="border border-slate-200 p-0.5">
-                                <label className="relative block">
-                                  <CellInput
-                                    memoryKey="চাকরির তারিখ"
-                                    label={`${n + 1} সারি তারিখ`}
-                                    inputMode="numeric"
-                                    value={posting.date}
-                                    onChange={(v) => setPosting(i, n, 'date', maskDate(v))}
-                                    className="h-7 w-full rounded border border-transparent px-1 pr-5 text-[11px] outline-none focus:border-[#1566b8] focus:ring-1 focus:ring-[#1566b8]/30"
-                                  />
-                                  <input
-                                    type="date"
-                                    tabIndex={-1}
-                                    aria-label={`${n + 1} সারি তারিখ পিকার`}
-                                    value={formToIso(posting.date)}
-                                    onChange={(e) => setPosting(i, n, 'date', isoToForm(e.target.value))}
-                                    onClick={(e) => e.currentTarget.showPicker?.()}
-                                    className="absolute right-0 top-0 h-7 w-5 cursor-pointer opacity-0"
-                                  />
-                                </label>
-                              </td>
+                              <td className="border border-slate-200 px-1 py-1 font-bold text-slate-900">{posting.date}</td>
                               <td className="border border-slate-200 p-0.5">
                                 <CellInput
                                   memoryKey="চাকরির বেতন"
                                   label={`${n + 1} সারি বেতন`}
                                   value={posting.pay}
-                                  onChange={(v) => setPosting(i, n, 'pay', toBnDigits(v))}
-                                  className="h-7 w-full min-w-[3rem] rounded border border-transparent px-1 text-[11px] outline-none focus:border-[#1566b8] focus:ring-1 focus:ring-[#1566b8]/30"
+                                  onChange={(v) => setPostingPay(i, n, v)}
+                                  className="lpc-cell"
                                 />
                               </td>
                               <td className="border border-slate-200 p-0.5">
                                 <select
                                   aria-label={`${n + 1} সারি বেতন স্কেল`}
                                   value={posting.scale}
-                                  onChange={(e) => setPosting(i, n, 'scale', e.target.value)}
-                                  className="h-7 w-full min-w-[8rem] rounded border border-transparent bg-white px-1 text-[10px] outline-none focus:border-[#1566b8] focus:ring-1 focus:ring-[#1566b8]/30"
+                                  onChange={(e) => setPostingScale(i, n, e.target.value)}
+                                  className="lpc-cell"
                                 >
                                   <option value="">{''}</option>
-                                  {SCALE_OPTIONS.map((option) => (
-                                    <option key={option.label} value={option.label}>
-                                      {option.label}
+                                  {SERVICE_SCALE_OPTIONS.map((option) => (
+                                    <option key={option} value={option}>
+                                      {option}
                                     </option>
                                   ))}
                                 </select>
@@ -918,14 +1104,7 @@ export default function LastPayCertificatePage() {
                         </tbody>
                       </table>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => addPosting(i)}
-                      className="justify-self-start rounded-lg border border-[#1566b8] px-3 py-1.5 text-xs font-bold text-[#1566b8]"
-                    >
-                      সারি যোগ
-                    </button>
-                    <Field label="মন্তব্য" value={row.remarks} onChange={(v) => setService(i, 'remarks', v)} />
+                    <Field wide label="মন্তব্য" value={row.remarks} onChange={(v) => setService(i, 'remarks', v)} />
                   </div>
                 ))}
                 <Field label="স্মারক" value={data.memoNo} onChange={(v) => set('memoNo', v)} />
@@ -937,8 +1116,8 @@ export default function LastPayCertificatePage() {
                   options={ADDRESSEE_OFFICES.map(([code]) => code)}
                   onChange={(v) => set('addresseeOffice', v)}
                 />
-                <Field label="বরাবর ১ (অফিসের নাম)" value={data.addressee1} onChange={(v) => set('addressee1', v)} />
-                <Field label="বদলীকৃত পদ" value={data.addressee2} onChange={(v) => set('addressee2', v)} />
+                <Field wide label="বরাবর ১ (অফিসের নাম)" value={data.addressee1} onChange={(v) => set('addressee1', v)} />
+                <Field wide label="বদলীকৃত পদ" value={data.addressee2} onChange={(v) => set('addressee2', v)} />
               </Block>
             </>
           )}

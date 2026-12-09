@@ -214,7 +214,8 @@
 }
 
 .lpc-memo {
-  margin-top: 1.5mm;
+  margin-top: 9mm;
+  margin-bottom: 9mm;
   font-size: 10pt;
 }
 
@@ -223,6 +224,10 @@
   justify-content: space-between;
   align-items: flex-end;
   gap: 4mm;
+}
+
+.lpc-memo-gap {
+  height: 4.6mm;
 }
 
 .lpc-memo-date {
@@ -299,7 +304,7 @@
 }
 
 .lpc-service td {
-  height: 63.5mm;
+  height: 46mm;
   vertical-align: top;
   word-break: normal;
   overflow-wrap: anywhere;
@@ -368,12 +373,12 @@
 }
 
 .lpc-rise-up span {
-  top: 1mm;
-  right: calc(50% + 0.5em);
+  top: 50%;
+  right: auto;
   bottom: auto;
-  left: auto;
-  transform: rotate(-90deg);
-  transform-origin: right top;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-90deg);
+  transform-origin: center center;
 }
 
 .lpc-date-range {
@@ -419,6 +424,7 @@
 
 .lpc-sign {
   margin-top: auto;
+  margin-bottom: 22.4mm;
   display: grid;
   grid-template-columns: 1fr 0.8fr 1.7fr;
   gap: 2mm 4mm;
@@ -429,7 +435,7 @@
 
 .lpc-sign-line {
   display: block;
-  height: 10mm;
+  height: 14mm;
   margin-bottom: 1mm;
   border-bottom: 1px dotted #000;
 }

@@ -8,7 +8,7 @@ function amountNumber(raw: string): number | null {
     .replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)))
     .replace(/,/g, '')
     .trim();
-  if (!/^\d+(\.\d+)?$/.test(ascii)) return null;
+  if (!/^\d*\.?\d*$/.test(ascii) || ascii === '' || ascii === '.') return null;
   return Number(ascii);
 }
 
@@ -271,12 +271,12 @@ export function emptyLastPayCertificate(): LastPayCertificateData {
     premiumRate: '',
     advances: [emptyAdvance(), emptyAdvance(), emptyAdvance(), emptyAdvance()],
     provActualYear: '',
-    balanceYear: bnNum(String(new Date().getFullYear())),
+    balanceYear: currentFiscalYear().split('-')[0] ?? '',
     balanceAmount: '',
-    intFromYear: bnNum(String(new Date().getFullYear())),
-    intFromMonth: ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'][new Date().getMonth()] ?? '',
-    intToYear: bnNum(String(new Date().getFullYear())),
-    intToMonth: ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'][new Date().getMonth()] ?? '',
+    intFromYear: '',
+    intFromMonth: '',
+    intToYear: '',
+    intToMonth: '',
     intTotal: '',
     intWords: '',
     provAmount: '',
@@ -363,18 +363,41 @@ export function formatNid(raw: string): string {
   return bnNum(parts.join(' '));
 }
 
-function V({ value }: { value: string }) {
-  return <span className="lpc-fill">{value ? bnNum(value) : '\u00a0'}</span>;
+function V({ value, spot }: { value: string; spot?: string }) {
+  return (
+    <span className="lpc-fill" data-lpc-spot={spot}>
+      {value ? bnNum(value) : '\u00a0'}
+    </span>
+  );
+}
+
+function bnMoneyText(ascii: string): string {
+  return ascii.replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)] ?? d);
 }
 
 function takaMark(value: string): string {
-  const digits = value.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d))).replace(/\D/g, '');
-  if (!digits) return '';
-  return `${digits.replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)] ?? d)}/-`;
+  const ascii = value.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d))).replace(/[^\d.]/g, '');
+  if (!ascii || ascii === '.') return '';
+  return `${bnMoneyText(ascii)}/-`;
 }
 
-function Tk({ value }: { value: string }) {
-  return <V value={takaMark(value)} />;
+/** Sum of the filled ledger span, in Bangla digits. Blank when every month is empty. */
+export function ledgerTotalText(amounts: string[]): string {
+  const first = amounts.findIndex((amount) => takaMark(amount));
+  if (first < 0) return '';
+  let last = -1;
+  amounts.forEach((amount, i) => {
+    if (takaMark(amount)) last = i;
+  });
+  if (last < first) return '';
+  const total = amounts.slice(first, last + 1).reduce((sum, amount) => sum + (amountNumber(amount) ?? 0), 0);
+  const rounded = Math.round((total + Number.EPSILON) * 100) / 100;
+  const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/\.?0+$/, '');
+  return bnMoneyText(text);
+}
+
+function Tk({ value, spot }: { value: string; spot?: string }) {
+  return <V value={takaMark(value)} spot={spot} />;
 }
 
 function Line({ children }: { children: React.ReactNode }) {
@@ -385,10 +408,14 @@ function RegisterTable({
   title,
   volume,
   page,
+  volumeSpot,
+  pageSpot,
 }: {
   title: string;
   volume: string;
   page: string;
+  volumeSpot: string;
+  pageSpot: string;
 }) {
   return (
     <table className="lpc-reg">
@@ -404,11 +431,11 @@ function RegisterTable({
       <tbody>
         <tr>
           <td>ভলিয়ম-</td>
-          <td>{bnNum(volume) || '\u00a0'}</td>
+          <td data-lpc-spot={volumeSpot}>{bnNum(volume) || '\u00a0'}</td>
         </tr>
         <tr>
           <td>পেজ-</td>
-          <td>{bnNum(page) || '\u00a0'}</td>
+          <td data-lpc-spot={pageSpot}>{bnNum(page) || '\u00a0'}</td>
         </tr>
       </tbody>
     </table>
@@ -450,6 +477,27 @@ export function ledgerMonthLabels(fiscalYear: string): string[] {
   return LEDGER_MONTH_NAMES.map((name, i) => `${name}/${i < 6 ? first : second}`);
 }
 
+/** Provident-fund fields that follow the ledger. Closing year is the fiscal year's first year. */
+export function ledgerFundFields(fiscalYear: string, amounts: string[]) {
+  const [from = '', to = ''] = fiscalYear.split('-');
+  const first = amounts.findIndex((amount) => takaMark(amount));
+  let last = -1;
+  amounts.forEach((amount, i) => {
+    if (takaMark(amount)) last = i;
+  });
+  const yearOf = (index: number) => (index < 6 ? from : to);
+  const filled = first >= 0 && last >= first;
+  return {
+    premiumRate: filled ? (amounts[last] ?? '') : '',
+    balanceYear: from,
+    intFromYear: filled ? yearOf(first) : '',
+    intFromMonth: filled ? (LEDGER_MONTH_NAMES[first] ?? '') : '',
+    intToYear: filled ? yearOf(last) : '',
+    intToMonth: filled ? (LEDGER_MONTH_NAMES[last] ?? '') : '',
+    intTotal: ledgerTotalText(amounts),
+  };
+}
+
 export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData }) {
   const adv = data.advances;
   const depositTotal = sumTaka(data.balanceAmount, data.intTotal);
@@ -461,8 +509,8 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
         <header className="lpc-head" data-lpc-anchor="0">
           <div className="lpc-kicker">ফরম নং-এটিসি ৫ (ক)</div>
           <div className="lpc-nid">
-            <div className="lpc-nid-line">জাতীয় পরিচয়পত্র নম্বরঃ <span className="lpc-fill lpc-nid-no">{formatNid(data.nid) || '\u00a0'}</span></div>
-            <div>ভেরিফিকেশন নম্বরঃ <V value={data.verificationNo} /></div>
+            <div className="lpc-nid-line">জাতীয় পরিচয়পত্র নম্বরঃ <span className="lpc-fill lpc-nid-no" data-lpc-spot="nid">{formatNid(data.nid) || '\u00a0'}</span></div>
+            <div>ভেরিফিকেশন নম্বরঃ <V value={data.verificationNo} spot="verificationNo" /></div>
           </div>
           <h1 className="lpc-title">শেষ বেতনের প্রত্যয়ন পত্র</h1>
           <p className="lpc-sub">[অডিট কোড-এর এপেন্ডিক্স ৩-এর ৫ম অনুচ্ছেদ দ্রষ্টব্য]</p>
@@ -471,16 +519,16 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
         <div className="lpc-sec" data-lpc-anchor="1">
           <div className="lpc-no">১|</div>
           <div>
-            <Line>জনাব/বেগম <V value={data.name} /></Line>
-            <Line>ক. বদলীর আদেশ নম্বর: <V value={data.order} /> তারিখ: <V value={data.orderDate} /></Line>
-            <Line>খ. কর্মরত অফিসের নাম: <V value={data.workingOffice} /></Line>
+            <Line>জনাব/বেগম <V value={data.name} spot="name" /></Line>
+            <Line>ক. বদলীর আদেশ নম্বর: <V value={data.order} spot="order" /> তারিখ: <V value={data.orderDate} spot="orderDate" /></Line>
+            <Line>খ. কর্মরত অফিসের নাম: <V value={data.workingOffice} spot="workingOffice" /></Line>
             <div className="lpc-reg-anchor">
-              <RegisterTable title="অডিট রেজিস্টার" volume={data.auditVolume} page={data.auditPage} />
-              <Line>গ. বদলীকৃত অফিসের নাম: <V value={data.transferredOffice} /></Line>
-              <Line>ঘ. কর্মরত অফিসে দায়িত্বভার প্রদানের/অব্যাহতির তারিখ: <V value={data.relievingDate} /></Line>
-              <Line>ঙ. বদলীকৃত অফিসে যোগদানের জন্য প্রাপ্য সময়: <V value={data.joiningDays} /></Line>
-              <Line>চ. বেতন স্কেল টাকা: <V value={data.payScale} /></Line>
-              <Line>ছ. বার্ষিক বেতন বৃদ্ধির পরবর্তী তারিখ: <V value={data.nextIncrement} /></Line>
+              <RegisterTable title="অডিট রেজিস্টার" volume={data.auditVolume} page={data.auditPage} volumeSpot="auditVolume" pageSpot="auditPage" />
+              <Line>গ. বদলীকৃত অফিসের নাম: <V value={data.transferredOffice} spot="transferredOffice" /></Line>
+              <Line>ঘ. কর্মরত অফিসে দায়িত্বভার প্রদানের/অব্যাহতির তারিখ: <V value={data.relievingDate} spot="relievingDate" /></Line>
+              <Line>ঙ. বদলীকৃত অফিসে যোগদানের জন্য প্রাপ্য সময়: <V value={data.joiningDays} spot="joiningDays" /></Line>
+              <Line>চ. বেতন স্কেল টাকা: <V value={data.payScale} spot="payScale" /></Line>
+              <Line>ছ. বার্ষিক বেতন বৃদ্ধির পরবর্তী তারিখ: <V value={data.nextIncrement} spot="nextIncrement" /></Line>
             </div>
           </div>
         </div>
@@ -490,18 +538,18 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
             <div className="lpc-sec" data-lpc-anchor="2">
               <div className="lpc-no">২|</div>
               <div>
-                <Line>তাহাকে খ্রি: <V value={data.paidThrough} /> তারিখ পর্যন্ত নিম্নবর্ণিত বেতন-ভাতাদি পরিশোধ করা হইয়াছেঃ</Line>
+                <Line>তাহাকে খ্রি: <V value={data.paidThrough} spot="paidThrough" /> তারিখ পর্যন্ত নিম্নবর্ণিত বেতন-ভাতাদি পরিশোধ করা হইয়াছেঃ</Line>
                 <div className="lpc-grid2">
-                  <Line>ক. (৩১১১১০১) মূল বেতন টাকা: <Tk value={data.basic} /></Line>
-                  <Line>খ. (৩১১১৩৫২) বিশেষ সুবিধা টাকা: <Tk value={data.special} /></Line>
-                  <Line>গ. (৩১১১৩১০) বাড়ি ভাড়া ভাতা: <Tk value={data.house} /></Line>
-                  <Line>ঘ. (৩২১১১০৬) আপ্যায়ন ভাতা: <Tk value={data.duty} /></Line>
+                  <Line>ক. (৩১১১১০১) মূল বেতন টাকা: <Tk value={data.basic} spot="basic" /></Line>
+                  <Line>খ. (৩১১১৩৫২) বিশেষ সুবিধা টাকা: <Tk value={data.special} spot="special" /></Line>
+                  <Line>গ. (৩১১১৩১০) বাড়ি ভাড়া ভাতা: <Tk value={data.house} spot="house" /></Line>
+                  <Line>ঘ. (৩২১১১০৬) আপ্যায়ন ভাতা: <Tk value={data.duty} spot="duty" /></Line>
                   <Line>ঙ. (৩১১১৩১১) চিকিৎসাভাতা: <Tk value={data.medical} /></Line>
-                  <Line>চ. (৩১১১৩০৬) শিক্ষা ভাতা: <Tk value={data.education} /></Line>
-                  <Line>ছ. (৩১১১৩০১) দায়িত্ব ভাতা: <Tk value={data.transport} /></Line>
-                  <Line>জ. (৩১১১৩১২) মোবাইল ভাতা: <Tk value={data.tiffin} /></Line>
-                  <Line>ঝ. (৩১১১৩১৩) টেলিফোন নগদায়ন ভাতা: <Tk value={data.other} /></Line>
-                  <Line>ঞ. <Tk value={data.allowanceJ} /></Line>
+                  <Line>চ. (৩১১১৩০৬) শিক্ষা ভাতা: <Tk value={data.education} spot="education" /></Line>
+                  <Line>ছ. (৩১১১৩০১) দায়িত্ব ভাতা: <Tk value={data.transport} spot="transport" /></Line>
+                  <Line>জ. (৩১১১৩১২) মোবাইল ভাতা: <Tk value={data.tiffin} spot="tiffin" /></Line>
+                  <Line>ঝ. (৩১১১৩১৩) টেলিফোন নগদায়ন ভাতা: <Tk value={data.other} spot="other" /></Line>
+                  <Line>ঞ. <Tk value={data.allowanceJ} spot="allowanceJ" /></Line>
                 </div>
               </div>
             </div>
@@ -513,14 +561,14 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
                 <div className="lpc-grid2">
                   <Line>ক. (৮১৭২৫০৩) কল্যাণ তহবিল টাকা: <Tk value={data.pf} /></Line>
                   <Line>খ. (৮১৭২৫০৪) যৌথ বীমা টাকা: <Tk value={data.gpf} /></Line>
-                  <Line>গ. (৩৮২১১০৩) পৌর কর টাকা: <Tk value={data.gi} /></Line>
-                  <Line>ঘ. (৮১৭২৪০১) গ্যাস ভাড়া বাবদ টাকা: <Tk value={data.houseRentDed} /></Line>
-                  <Line>ঙ. (১৪২২৪০৪) পানি/পয়ঃপ্রনালী টাকা: <Tk value={data.water} /></Line>
+                  <Line>গ. (৩৮২১১০৩) পৌর কর টাকা: <Tk value={data.gi} spot="gi" /></Line>
+                  <Line>ঘ. (৮১৭২৪০১) গ্যাস ভাড়া বাবদ টাকা: <Tk value={data.houseRentDed} spot="houseRentDed" /></Line>
+                  <Line>ঙ. (১৪২২৪০৪) পানি/পয়ঃপ্রনালী টাকা: <Tk value={data.water} spot="water" /></Line>
                   <Line>চ. (১১৬২১০১) স্ট্যাম্প: <Tk value={data.benevolent} /></Line>
-                  <Line>ছ. (১১১১১০১) আয়কর টাকা: <Tk value={data.incomeTax} /></Line>
-                  <Line>জ. (৮১১২২০১) জিপিএফ টাকা: <Tk value={data.gpfContrib} /></Line>
-                  <Line>ঝ. <Tk value={data.dedI} /></Line>
-                  <Line>ঞ. <Tk value={data.dedJ} /></Line>
+                  <Line>ছ. (১১১১১০১) আয়কর টাকা: <Tk value={data.incomeTax} spot="incomeTax" /></Line>
+                  <Line>জ. (৮১১২২০১) জিপিএফ টাকা: <Tk value={data.gpfContrib} spot="gpfContrib" /></Line>
+                  <Line>ঝ. <Tk value={data.dedI} spot="dedI" /></Line>
+                  <Line>ঞ. <Tk value={data.dedJ} spot="dedJ" /></Line>
                 </div>
               </div>
             </div>
@@ -529,13 +577,13 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
               <div className="lpc-no">৪|</div>
               <div>
                 <div>তাহাকে নিম্ন বর্ণিত ছুটির বেতন প্রদান করা হইয়াছেঃ প্রযোজ্য নহে।</div>
-                <Line>ক. পূর্ণ বেতনে <V value={data.fullFrom1} /> হইতে <V value={data.fullTo1} /> পর্যন্ত মাসিক <Tk value={data.fullAmt1} /> টাকা হারে</Line>
-                <Line>খ. অর্ধ বেতনে <V value={data.halfFrom1} /> হইতে <V value={data.halfTo1} /> পর্যন্ত মাসিক <Tk value={data.halfAmt1} /> টাকা হারে</Line>
+                <Line>ক. পূর্ণ বেতনে <V value={data.fullFrom1} spot="fullFrom1" /> হইতে <V value={data.fullTo1} spot="fullTo1" /> পর্যন্ত মাসিক <Tk value={data.fullAmt1} spot="fullAmt1" /> টাকা হারে</Line>
+                <Line>খ. অর্ধ বেতনে <V value={data.halfFrom1} spot="halfFrom1" /> হইতে <V value={data.halfTo1} spot="halfTo1" /> পর্যন্ত মাসিক <Tk value={data.halfAmt1} spot="halfAmt1" /> টাকা হারে</Line>
               </div>
             </div>
           </div>
           <aside className="lpc-ledger" data-lpc-anchor="ledger">
-            <div className="lpc-ledger-title">লেজার কার্ড ({ledgerYear.replace('-', '- ')})</div>
+            <div className="lpc-ledger-title" data-lpc-spot="ledgerYear">লেজার কার্ড ({ledgerYear.replace('-', '- ')})</div>
             {(() => {
               const amounts = data.ledgerAmounts;
               const first = amounts.findIndex((amount) => takaMark(amount));
@@ -545,15 +593,11 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
               });
               if (first < 0 || last < first) return null;
               const shown = amounts.slice(first, last + 1);
-              const total = shown.reduce((sum, amount) => sum + (amountNumber(amount) ?? 0), 0);
-              const totalText = (Number.isInteger(total) ? String(total) : String(total)).replace(
-                /\d/g,
-                (d) => '০১২৩৪৫৬৭৮৯'[Number(d)] ?? d,
-              );
+              const totalText = ledgerTotalText(amounts);
               return (
                 <>
                   {ledgerMonths.slice(first, last + 1).map((month, i) => (
-                    <div key={month} className="lpc-ledger-row">
+                    <div key={month} className="lpc-ledger-row" data-lpc-spot={`ledger-${first + i}`}>
                       <span>{bnNum(String(first + i + 1))}. {month} =</span>
                       <span className="lpc-ledger-amt">{takaMark(shown[i] ?? '')}</span>
                     </div>
@@ -573,10 +617,10 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
           <div className="lpc-no">৫|</div>
           <div>
             <div>ভবিষ্য তহবিলের হিসাব সংক্রান্ত বিবরণঃ</div>
-            <Line>ক. ভবিষ্য তহবিলের হিসাব নম্বর <V value={data.policyNo} /></Line>
-            <Line>খ. ভবিষ্য তহবিলের বর্তমান মাসিক চাঁদার হার <V value={data.premiumRate} /></Line>
+            <Line>ক. ভবিষ্য তহবিলের হিসাব নম্বর <V value={data.policyNo} spot="policyNo" /></Line>
+            <Line>খ. ভবিষ্য তহবিলের বর্তমান মাসিক চাঁদার হার <V value={data.premiumRate} spot="premiumRate" /></Line>
             <div className="lpc-reg-anchor">
-              <RegisterTable title="জিপিএফ রেজিস্টার" volume={data.gpfVolume} page={data.gpfPage} />
+              <RegisterTable title="জিপিএফ রেজিস্টার" volume={data.gpfVolume} page={data.gpfPage} volumeSpot="gpfVolume" pageSpot="gpfPage" />
               <div>গ. ভবিষ্য তহবিল অগ্রিমসমূহ :</div>
             </div>
             <table className="lpc-table">
@@ -594,19 +638,19 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
                 {['১ম অগ্রিম', '২য় অগ্রিম', '৩য় অগ্রিম', '৪র্থ অগ্রিম'].map((label, i) => (
                   <tr key={label}>
                     <td className="left">{label}</td>
-                    <td>{takaMark(adv[i]?.sanctioned ?? '')}</td>
-                    <td>{bnNum(adv[i]?.recoveredInstallments ?? '')}</td>
-                    <td>{bnNum(adv[i]?.recoveredCount ?? '')}</td>
-                    <td>{bnNum(adv[i]?.recoverableCount ?? '')}</td>
-                    <td>{takaMark(adv[i]?.interest ?? '')}</td>
+                    <td data-lpc-spot={`adv-${i}-sanctioned`}>{takaMark(adv[i]?.sanctioned ?? '')}</td>
+                    <td data-lpc-spot={`adv-${i}-recoveredInstallments`}>{bnNum(adv[i]?.recoveredInstallments ?? '')}</td>
+                    <td data-lpc-spot={`adv-${i}-recoveredCount`}>{bnNum(adv[i]?.recoveredCount ?? '')}</td>
+                    <td data-lpc-spot={`adv-${i}-recoverableCount`}>{bnNum(adv[i]?.recoverableCount ?? '')}</td>
+                    <td data-lpc-spot={`adv-${i}-interest`}>{takaMark(adv[i]?.interest ?? '')}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <Line>ঘ. <V value={data.balanceYear} /> সালের ৩০ শে জুন তারিখে ৫ (ক)-এ বর্ণিত ভবিষ্য তহবিলে সমাপনী স্থিতির পরিমাণ টাকা <Tk value={data.balanceAmount} /></Line>
+            <Line>ঘ. <V value={data.balanceYear} spot="balanceYear" /> সালের ৩০ শে জুন তারিখে ৫ (ক)-এ বর্ণিত ভবিষ্য তহবিলে সমাপনী স্থিতির পরিমাণ টাকা <Tk value={data.balanceAmount} spot="balanceAmount" /></Line>
             <Line>(কথায়) <V value={takaSentence(data.balanceAmount)} /></Line>
             <p className="lpc-flow">
-              ঙ. <V value={data.intFromYear} /> সালের <V value={data.intFromMonth} /> মাস হইতে <V value={data.intToYear} /> সালের <V value={data.intToMonth} /> মাস পর্যন্ত জমা = <Tk value={data.intTotal} /> (কথায়) <span className="lpc-words">{takaSentence(data.intTotal) || '\u00a0'}</span>
+              ঙ. <V value={data.intFromYear} spot="intFromYear" /> সালের <V value={data.intFromMonth} spot="intFromMonth" /> মাস হইতে <V value={data.intToYear} spot="intToYear" /> সালের <V value={data.intToMonth} spot="intToMonth" /> মাস পর্যন্ত জমা = <Tk value={data.intTotal} spot="intTotal" /> (কথায়) <span className="lpc-words">{takaSentence(data.intTotal) || '\u00a0'}</span>
             </p>
             <p className="lpc-flow">
               মাস পর্যন্ত মোট জমার পরিমাণ <Tk value={depositTotal} /> (কথায়) <span className="lpc-words">{takaSentence(depositTotal) || '\u00a0'}</span>
@@ -618,15 +662,15 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
           <div className="lpc-no">৬|</div>
           <div>
             <div>গৃহনির্মাণ অগ্রিমের বিবরণঃ</div>
-            <Line>ক. মঞ্জুরীকৃত অগ্রিমের পরিমাণ টাকা <Tk value={data.provAmount} /> (কথায়) <V value={takaSentence(data.provAmount)} /></Line>
-            <Line>খ. মঞ্জুরীর আদেশ নম্বর ও তারিখ <V value={data.provOrder} /></Line>
-            <Line>গ. পরিশোধের মোট কিশ্তির সংখ্যা <V value={data.provInstallments} /> <span className="lpc-fixed">প্রযোজ্য নয়</span></Line>
-            <Line>ঘ. মঞ্জুরি আদেশ অনুযায়ী কর্তন আরম্ভ হওয়ার মাস <V value={data.provMonthsWords} /> সাল <V value={data.provRecoveredYear} /></Line>
-            <Line>ঙ. কর্তন আরম্ভ হওয়ার প্রকৃত মাস <V value={data.provRecoveredMonths} /> সাল <V value={data.provActualYear} /></Line>
-            <Line>চ. সুদের হার <V value={data.provInterest} /> ছ. দন্ড সুদের হার <V value={data.provPenal} /></Line>
-            <Line>জ. আদায়কৃত মোট কিস্তির সংখ্যা ও টাকার পরিমাণ <V value={data.provRecoveredInst} /> <Tk value={data.provRecoveredAmt} /> (কথায়) <V value={takaSentence(data.provRecoveredAmt)} /></Line>
-            <Line>ঝ. আদায়যোগ্য মোট কিস্তির সংখ্যা ও টাকার পরিমাণ <V value={data.provDueInst} /> <Tk value={data.provDueAmt} /> (কথায়) <V value={takaSentence(data.provDueAmt)} /></Line>
-            <Line>ঞ. অগ্রিমের উপর অর্জিত সুদ আদায়যোগ্য <Tk value={data.provInterestDue} /></Line>
+            <Line>ক. মঞ্জুরীকৃত অগ্রিমের পরিমাণ টাকা <Tk value={data.provAmount} spot="provAmount" /> (কথায়) <V value={takaSentence(data.provAmount)} /></Line>
+            <Line>খ. মঞ্জুরীর আদেশ নম্বর ও তারিখ <V value={data.provOrder} spot="provOrder" /></Line>
+            <Line>গ. পরিশোধের মোট কিশ্তির সংখ্যা <V value={data.provInstallments} spot="provInstallments" /> <span className="lpc-fixed">প্রযোজ্য নয়</span></Line>
+            <Line>ঘ. মঞ্জুরি আদেশ অনুযায়ী কর্তন আরম্ভ হওয়ার মাস <V value={data.provMonthsWords} spot="provMonthsWords" /> সাল <V value={data.provRecoveredYear} spot="provRecoveredYear" /></Line>
+            <Line>ঙ. কর্তন আরম্ভ হওয়ার প্রকৃত মাস <V value={data.provRecoveredMonths} spot="provRecoveredMonths" /> সাল <V value={data.provActualYear} spot="provActualYear" /></Line>
+            <Line>চ. সুদের হার <V value={data.provInterest} spot="provInterest" /> ছ. দন্ড সুদের হার <V value={data.provPenal} spot="provPenal" /></Line>
+            <Line>জ. আদায়কৃত মোট কিস্তির সংখ্যা ও টাকার পরিমাণ <V value={data.provRecoveredInst} spot="provRecoveredInst" /> <Tk value={data.provRecoveredAmt} spot="provRecoveredAmt" /> (কথায়) <V value={takaSentence(data.provRecoveredAmt)} /></Line>
+            <Line>ঝ. আদায়যোগ্য মোট কিস্তির সংখ্যা ও টাকার পরিমাণ <V value={data.provDueInst} spot="provDueInst" /> <Tk value={data.provDueAmt} spot="provDueAmt" /> (কথায়) <V value={takaSentence(data.provDueAmt)} /></Line>
+            <Line>ঞ. অগ্রিমের উপর অর্জিত সুদ আদায়যোগ্য <Tk value={data.provInterestDue} spot="provInterestDue" /></Line>
           </div>
         </div>
         <p className="lpc-continued">(চলমান পাতা)</p>
@@ -637,22 +681,22 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
           <div className="lpc-no">৭|</div>
           <div>
             <div>মোটর কার/মোটর সাইকেল/বাই সাইকেল অগ্রিমের বিবরণঃ সুদমুক্ত</div>
-            <Line>ক. মঞ্জুরীকৃত অগ্রিমের পরিমাণ টাকা <Tk value={data.motorAmount} /> (কথায়) <V value={takaSentence(data.motorAmount)} /></Line>
-            <Line>খ. মঞ্জুরীর আদেশ নম্বর ও তারিখ <V value={data.motorOrder} /></Line>
-            <Line>গ. পরিশোধের মোট কিশ্তির সংখ্যা <V value={data.motorInstallments} /> <span className="lpc-fixed">প্রযোজ্য নহে</span></Line>
-            <Line>ঘ. মঞ্জুরি আদেশ অনুযায়ী কর্তন আরম্ভ হওয়ার মাস <V value={data.motorMonthsWords} /> সাল <V value={data.motorStartYear} /></Line>
-            <Line>ঙ. কর্তন আরম্ভ হওয়ার প্রকৃত মাস <V value={data.motorRecoveredMonths} /> সাল <V value={data.motorRecoveredYear} /></Line>
-            <Line>চ. সুদের হার <V value={data.motorInterest} /> ছ. দন্ড সুদের হার <V value={data.motorPenal} /></Line>
-            <Line>জ. আদায়কৃত মোট কিস্তির সংখ্যা ও টাকার পরিমাণ <V value={data.motorRecoveredInst} /> <Tk value={data.motorRecoveredAmt} /> (কথায়) <V value={takaSentence(data.motorRecoveredAmt)} /></Line>
-            <Line>ঝ. আদায়যোগ্য মোট কিস্তির সংখ্যা ও টাকার পরিমাণ <V value={data.motorDueInst} /> <Tk value={data.motorDueAmt} /> (কথায়) <V value={takaSentence(data.motorDueAmt)} /></Line>
-            <Line>ঞ. অগ্রিমের উপর অর্জিত সুদ আদায়যোগ্য <Tk value={data.motorInterestDue} /></Line>
+            <Line>ক. মঞ্জুরীকৃত অগ্রিমের পরিমাণ টাকা <Tk value={data.motorAmount} spot="motorAmount" /> (কথায়) <V value={takaSentence(data.motorAmount)} /></Line>
+            <Line>খ. মঞ্জুরীর আদেশ নম্বর ও তারিখ <V value={data.motorOrder} spot="motorOrder" /></Line>
+            <Line>গ. পরিশোধের মোট কিশ্তির সংখ্যা <V value={data.motorInstallments} spot="motorInstallments" /> <span className="lpc-fixed">প্রযোজ্য নহে</span></Line>
+            <Line>ঘ. মঞ্জুরি আদেশ অনুযায়ী কর্তন আরম্ভ হওয়ার মাস <V value={data.motorMonthsWords} spot="motorMonthsWords" /> সাল <V value={data.motorStartYear} spot="motorStartYear" /></Line>
+            <Line>ঙ. কর্তন আরম্ভ হওয়ার প্রকৃত মাস <V value={data.motorRecoveredMonths} spot="motorRecoveredMonths" /> সাল <V value={data.motorRecoveredYear} spot="motorRecoveredYear" /></Line>
+            <Line>চ. সুদের হার <V value={data.motorInterest} spot="motorInterest" /> ছ. দন্ড সুদের হার <V value={data.motorPenal} spot="motorPenal" /></Line>
+            <Line>জ. আদায়কৃত মোট কিস্তির সংখ্যা ও টাকার পরিমাণ <V value={data.motorRecoveredInst} spot="motorRecoveredInst" /> <Tk value={data.motorRecoveredAmt} spot="motorRecoveredAmt" /> (কথায়) <V value={takaSentence(data.motorRecoveredAmt)} /></Line>
+            <Line>ঝ. আদায়যোগ্য মোট কিস্তির সংখ্যা ও টাকার পরিমাণ <V value={data.motorDueInst} spot="motorDueInst" /> <Tk value={data.motorDueAmt} spot="motorDueAmt" /> (কথায়) <V value={takaSentence(data.motorDueAmt)} /></Line>
+            <Line>ঞ. অগ্রিমের উপর অর্জিত সুদ আদায়যোগ্য <Tk value={data.motorInterestDue} spot="motorInterestDue" /></Line>
           </div>
         </div>
 
         <div className="lpc-sec" data-lpc-anchor="8">
           <div className="lpc-no">৮।</div>
           <div>
-            <Line>ভ্রমণ ভাতা/দৈনিক ভাতা বাবদ প্রদত্ত অগ্রিম টাকা <Tk value={data.welfareAmount} /></Line>
+            <Line>ভ্রমণ ভাতা/দৈনিক ভাতা বাবদ প্রদত্ত অগ্রিম টাকা <Tk value={data.welfareAmount} spot="welfareAmount" /></Line>
             <div>যাহা ভ্রমণ ভাত বিলের মাধ্যমে সমন্বয়যোগ্য।</div>
           </div>
         </div>
@@ -660,17 +704,17 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
         <div className="lpc-sec" data-lpc-anchor="9">
           <div className="lpc-no">৯।</div>
           <div>
-            <Line>অগ্রিম বেতন টাকা <Tk value={data.advancePay} /> প্রযোজ্য নহে। (কথায়) <V value={takaSentence(data.advancePay)} /></Line>
-            <Line>যাহা <V value={data.advanceSource} /> কিস্তিতে মাসিক বেতন বিল হইতে সমন্বয়যোগ্য।</Line>
+            <Line>অগ্রিম বেতন টাকা <Tk value={data.advancePay} spot="advancePay" /> প্রযোজ্য নহে। (কথায়) <V value={takaSentence(data.advancePay)} /></Line>
+            <Line>যাহা <V value={data.advanceSource} spot="advanceSource" /> কিস্তিতে মাসিক বেতন বিল হইতে সমন্বয়যোগ্য।</Line>
           </div>
         </div>
 
         <div className="lpc-sec" data-lpc-anchor="10">
           <div className="lpc-no">১০।</div>
           <div>
-            <Line>খ্রি: <V value={data.leaveFrom} /> হতে খ্রি: <V value={data.leaveUpto} /> তারিখ পর্যন্ত তাহার প্রাপ্য ছুটির বিবরণঃ</Line>
-            <Line>ক. পূর্ণ গড় বেতনে <V value={data.fullYears} /> বছর <V value={data.fullMonths} /> মাস <V value={data.fullDays} /> দিন</Line>
-            <Line>খ. অর্ধ গড় বেতনে <V value={data.halfYears} /> বছর <V value={data.halfMonths} /> মাস <V value={data.halfDays} /> দিন</Line>
+            <Line>খ্রি: <V value={data.leaveFrom} spot="leaveFrom" /> হতে খ্রি: <V value={data.leaveUpto} spot="leaveUpto" /> তারিখ পর্যন্ত তাহার প্রাপ্য ছুটির বিবরণঃ</Line>
+            <Line>ক. পূর্ণ গড় বেতনে <V value={data.fullYears} spot="fullYears" /> বছর <V value={data.fullMonths} spot="fullMonths" /> মাস <V value={data.fullDays} spot="fullDays" /> দিন</Line>
+            <Line>খ. অর্ধ গড় বেতনে <V value={data.halfYears} spot="halfYears" /> বছর <V value={data.halfMonths} spot="halfMonths" /> মাস <V value={data.halfDays} spot="halfDays" /> দিন</Line>
           </div>
         </div>
 
@@ -678,7 +722,7 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
           <div className="lpc-no">১১|</div>
           <div>
             <div>অননুমোদিত ছুটির বিবরণ প্রযোজ্য নহে।</div>
-            <Line><V value={data.extraFrom} /> তারিখ হইতে <V value={data.extraTo} /> পর্যন্ত।</Line>
+            <Line><V value={data.extraFrom} spot="extraFrom" /> তারিখ হইতে <V value={data.extraTo} spot="extraTo" /> পর্যন্ত।</Line>
           </div>
         </div>
 
@@ -686,8 +730,8 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
           <div className="lpc-no">১২|</div>
           <div>
             <div>চাকুরির বিবরণীঃ</div>
-            <Line>ক. চাকুরিতে প্রথম যোগদান: <V value={data.firstJoin} /> খ. বর্তমান পদে যোগদান: <V value={data.currentJoin} /></Line>
-            <Line>গ. জন্ম তারিখ <V value={data.birthDate} /></Line>
+            <Line>ক. চাকুরিতে প্রথম যোগদান: <V value={data.firstJoin} spot="firstJoin" /> খ. বর্তমান পদে যোগদান: <V value={data.currentJoin} spot="currentJoin" /></Line>
+            <Line>গ. জন্ম তারিখ <V value={data.birthDate} spot="birthDate" /></Line>
             <table className="lpc-table lpc-service">
               <thead>
                 <tr>
@@ -706,9 +750,9 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
                   const postings = visiblePostings(row.postings);
                   return (
                     <tr key={i}>
-                      <td className="lpc-rise lpc-rise-up"><span>{bnNum(row.post)}</span></td>
-                      <td className="lpc-rise lpc-rise-up"><span>{bnNum(row.permanent)}</span></td>
-                      <td className="lpc-date-range">
+                      <td className="lpc-rise lpc-rise-up" data-lpc-spot="service-post"><span>{bnNum(row.post)}</span></td>
+                      <td className="lpc-rise lpc-rise-up" data-lpc-spot="service-permanent"><span>{bnNum(row.permanent)}</span></td>
+                      <td className="lpc-date-range" data-lpc-spot="service-date">
                         {row.date || row.dateTo ? (
                           <>
                             <span>{bnNum(row.date) || '\u00a0'}</span>
@@ -717,7 +761,7 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
                           </>
                         ) : null}
                       </td>
-                      <td className="lpc-stack">{bnNum(row.payScale)}</td>
+                      <td className="lpc-stack" data-lpc-spot="service-officiating">{bnNum(row.payScale)}</td>
                       <td className="lpc-stack">
                         {postings.map((item, n) => (
                           <div key={n} className="lpc-slot">{bnNum(item.date) || '\u00a0'}</div>
@@ -725,15 +769,15 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
                       </td>
                       <td className="lpc-stack">
                         {postings.map((item, n) => (
-                          <div key={n} className="lpc-slot">{takaMark(item.pay) || '\u00a0'}</div>
+                          <div key={n} className="lpc-slot" data-lpc-spot={`posting-${n}-pay`}>{takaMark(item.pay) || '\u00a0'}</div>
                         ))}
                       </td>
                       <td className="lpc-stack">
                         {postings.map((item, n) => (
-                          <div key={n} className="lpc-slot">{bnNum(item.scale) || '\u00a0'}</div>
+                          <div key={n} className="lpc-slot" data-lpc-spot={`posting-${n}-scale`}>{bnNum(item.scale) || '\u00a0'}</div>
                         ))}
                       </td>
-                      <td className="lpc-stack">{bnNum(row.remarks)}</td>
+                      <td className="lpc-stack" data-lpc-spot="service-remarks">{bnNum(row.remarks)}</td>
                     </tr>
                   );
                 })}
@@ -744,15 +788,16 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
 
         <div className="lpc-memo">
           <div className="lpc-memo-top">
-            <div>স্মারকঃ <span className="lpc-fill">{bnNum(data.memoNo) || '\u00a0'}</span></div>
+            <div>স্মারকঃ <span className="lpc-fill" data-lpc-spot="memoNo">{bnNum(data.memoNo) || '\u00a0'}</span></div>
             <div className="lpc-memo-date">
-              তারিখঃ <span className="lpc-fill">{bnNum(data.memoDate) || '\u00a0'}</span>
+              তারিখঃ <span className="lpc-fill" data-lpc-spot="memoDate">{bnNum(data.memoDate) || '\u00a0'}</span>
               <span className="lpc-memo-dots" />
             </div>
           </div>
+          <div className="lpc-memo-gap" />
           <div>বরাবর</div>
-          <div>১। <span className="lpc-fill">{bnNum([addresseeTitle(data.addresseeOffice), data.addressee1].filter((part) => part.trim()).join(', ')) || '\u00a0'}</span></div>
-          <div>২। <span className="lpc-fill">{bnNum([data.name, data.addressee2, data.transferredOffice].filter((part) => part.trim()).join(', ')) || '\u00a0'}</span></div>
+          <div>১। <span className="lpc-fill" data-lpc-spot="addressee1">{bnNum([addresseeTitle(data.addresseeOffice), data.addressee1].filter((part) => part.trim()).join(', ')) || '\u00a0'}</span></div>
+          <div>২। <span className="lpc-fill" data-lpc-spot="addressee2">{bnNum([data.name, data.addressee2, data.transferredOffice].filter((part) => part.trim()).join(', ')) || '\u00a0'}</span></div>
           <div>৩। অফিস কপি।</div>
         </div>
 

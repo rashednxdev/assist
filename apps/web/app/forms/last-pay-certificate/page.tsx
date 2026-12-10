@@ -185,15 +185,23 @@ function payNumber(raw: string): number | null {
   return Number(digits);
 }
 
-/** Lowest step index wins when one basic sits on more than one 2015 grade. */
-function matchNps2015(amount: number): { grade: PayGrade; index: number } | null {
-  let best: { grade: PayGrade; index: number } | null = null;
+/** Lowest step index wins when one basic sits on more than one grade. */
+function matchNps(kind: '2015' | '2026', amount: number): { kind: '2015' | '2026'; grade: PayGrade; index: number } | null {
+  const table = kind === '2015' ? NPS_2015 : NPS_2026;
+  let best: { kind: '2015' | '2026'; grade: PayGrade; index: number } | null = null;
   for (const grade of PAY_GRADES) {
-    const index = NPS_2015[grade].indexOf(amount);
+    const index = table[grade].indexOf(amount);
     if (index < 0) continue;
-    if (!best || index < best.index || (index === best.index && grade < best.grade)) best = { grade, index };
+    if (!best || index < best.index || (index === best.index && grade < best.grade)) best = { kind, grade, index };
   }
   return best;
+}
+
+function matchPayScale(amount: number, dateText?: string): { kind: '2015' | '2026'; grade: PayGrade; index: number } | null {
+  const prefer2026 = dateText ? uses2026Scale(dateText) : false;
+  return prefer2026
+    ? (matchNps('2026', amount) ?? matchNps('2015', amount))
+    : (matchNps('2015', amount) ?? matchNps('2026', amount));
 }
 
 function uses2026Scale(dateText: string): boolean {
@@ -247,9 +255,10 @@ function fillJulyDates(row: LpcServiceRow): LpcServiceRow {
 
 function applyPaySteps(row: LpcServiceRow, serviceIndex: number, touch: ServiceTouch): LpcServiceRow {
   const firstPay = payNumber(row.postings[0]?.pay ?? '');
-  const match = firstPay == null ? null : matchNps2015(firstPay);
+  const match = firstPay == null ? null : matchPayScale(firstPay, row.postings[0]?.date);
   if (!match) return row;
-  const steps = NPS_2015[match.grade];
+  const table = match.kind === '2015' ? NPS_2015 : NPS_2026;
+  const steps = table[match.grade];
   const last = steps.length - 1;
   const postings = row.postings.map((posting, n) => {
     const key = postingKey(serviceIndex, n);
@@ -258,7 +267,7 @@ function applyPaySteps(row: LpcServiceRow, serviceIndex: number, touch: ServiceT
     const pay = manualPay ? posting.pay : toBnDigits(String(step));
     if (touch.scaleManual.has(key)) return { ...posting, pay };
     const amount = payNumber(pay);
-    const own = manualPay ? (amount == null ? null : matchNps2015(amount)) : match;
+    const own = manualPay ? (amount == null ? null : matchPayScale(amount, posting.date)) : match;
     if (!own || !posting.date) return { ...posting, pay, scale: manualPay ? posting.scale : '' };
     return { ...posting, pay, scale: scaleForStep(own.grade, posting.date) };
   });
@@ -667,6 +676,7 @@ export default function LastPayCertificatePage() {
   const scaleManual = useRef<Set<string>>(new Set());
   const dateManual = useRef<Set<string>>(new Set());
   const dateToManual = useRef<Set<number>>(new Set());
+  const basicManual = useRef(false);
 
   function touch(): ServiceTouch {
     return {
@@ -730,17 +740,43 @@ export default function LastPayCertificatePage() {
     }));
   }
 
+  function setBasic(value: string) {
+    basicManual.current = true;
+    setData((prev) => {
+      const service = prev.service.map((row, i) => {
+        if (i !== 0 || row.postings.length === 0 || payManual.current.has(postingKey(0, 0))) return row;
+        const postings = row.postings.map((posting, n) => (n === 0 ? { ...posting, pay: value } : posting));
+        return applyPaySteps({ ...row, postings }, 0, touch());
+      });
+      return { ...prev, basic: value, service };
+    });
+  }
+
+  function latestServicePay(row: LpcServiceRow): string {
+    for (let i = row.postings.length - 1; i >= 0; i -= 1) {
+      const pay = row.postings[i]?.pay ?? '';
+      if (pay) return pay;
+    }
+    return '';
+  }
+
   function setServiceDate(index: number, value: string) {
     const masked = maskDate(value);
-    setData((prev) => ({
-      ...prev,
-      service: prev.service.map((row, i) => {
+    setData((prev) => {
+      let nextBasic = prev.basic;
+      const service = prev.service.map((row, i) => {
         if (i !== index) return row;
-        const next = deriveService({ ...row, date: masked }, i, touch(), true);
+        let next = deriveService({ ...row, date: masked }, i, touch(), true);
+        if (i === 0 && next.postings.length > 0 && !next.postings[0]?.pay && prev.basic && !payManual.current.has(postingKey(0, 0))) {
+          const postings = next.postings.map((posting, n) => (n === 0 ? { ...posting, pay: prev.basic } : posting));
+          next = applyPaySteps({ ...next, postings }, i, touch());
+        }
         trimServiceTouch(i, next.postings.length);
+        if (i === 0 && !basicManual.current) nextBasic = latestServicePay(next);
         return next;
-      }),
-    }));
+      });
+      return { ...prev, basic: nextBasic, service };
+    });
   }
 
   function setServiceDateTo(index: number, value: string) {
@@ -748,32 +784,38 @@ export default function LastPayCertificatePage() {
     const digits = toAsciiDigits(masked).replace(/\D/g, '');
     if (digits) dateToManual.current.add(index);
     else dateToManual.current.delete(index);
-    setData((prev) => ({
-      ...prev,
-      service: prev.service.map((row, i) => {
+    setData((prev) => {
+      let nextBasic = prev.basic;
+      const service = prev.service.map((row, i) => {
         if (i !== index) return row;
-        const next = deriveService({ ...row, dateTo: digits ? masked : '' }, i, touch(), true);
+        let next = deriveService({ ...row, dateTo: digits ? masked : '' }, i, touch(), true);
+        if (i === 0 && next.postings.length > 0 && !next.postings[0]?.pay && prev.basic && !payManual.current.has(postingKey(0, 0))) {
+          const postings = next.postings.map((posting, n) => (n === 0 ? { ...posting, pay: prev.basic } : posting));
+          next = applyPaySteps({ ...next, postings }, i, touch());
+        }
         trimServiceTouch(i, next.postings.length);
+        if (i === 0 && !basicManual.current) nextBasic = latestServicePay(next);
         return next;
-      }),
-    }));
+      });
+      return { ...prev, basic: nextBasic, service };
+    });
   }
 
   function setPostingPay(index: number, postingIndex: number, value: string) {
     const amount = moneyDigits(value);
     const key = postingKey(index, postingIndex);
-    if (postingIndex > 0) {
-      if (amount) payManual.current.add(key);
-      else payManual.current.delete(key);
-    }
-    setData((prev) => ({
-      ...prev,
-      service: prev.service.map((row, i) => {
+    payManual.current.add(key);
+    setData((prev) => {
+      let nextBasic = prev.basic;
+      const service = prev.service.map((row, i) => {
         if (i !== index) return row;
         const postings = row.postings.map((posting, n) => (n === postingIndex ? { ...posting, pay: amount } : posting));
-        return applyPaySteps({ ...row, postings }, i, touch());
-      }),
-    }));
+        const next = applyPaySteps({ ...row, postings }, i, touch());
+        if (i === 0 && !basicManual.current) nextBasic = latestServicePay(next);
+        return next;
+      });
+      return { ...prev, basic: nextBasic, service };
+    });
   }
 
   function setPostingScale(index: number, postingIndex: number, value: string) {
@@ -945,7 +987,7 @@ export default function LastPayCertificatePage() {
 
               <Block title="২। পরিশোধিত বেতন-ভাতা" anchor="2" onOpen={scrollAnchor}>
                 <Field label="তারিখ পর্যন্ত" spot="paidThrough" kind="date" value={data.paidThrough} onChange={(v) => set('paidThrough', monthEnd(v))} />
-                <Field label="ক. (৩১১১১০১) মূল বেতন" spot="basic" kind="money" value={data.basic} onChange={(v) => set('basic', v)} />
+                <Field label="ক. (৩১১১১০১) মূল বেতন" spot="basic" kind="money" value={data.basic} onChange={setBasic} />
                 <Field label="খ. (৩১১১৩৫২) বিশেষ সুবিধা" spot="special" kind="money" value={data.special} onChange={(v) => set('special', v)} />
                 <Field label="গ. (৩১১১৩১০) বাড়ি ভাড়া ভাতা" spot="house" kind="money" value={data.house} onChange={(v) => set('house', v)} />
                 <Field label="ঘ. (৩২১১১০৬) আপ্যায়ন ভাতা" spot="duty" kind="money" value={data.duty} onChange={(v) => set('duty', v)} />

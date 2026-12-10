@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState, type Foc
 import { Calendar, Download, Eye } from 'lucide-react';
 import { NPS_2015, NPS_2026, PAY_GRADES, type PayGrade } from '@ibas/shared-types';
 import { downloadFormPdf } from '@/lib/salary-pdf';
+import { apiFetch } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import {
   LastPayCertificateSheet,
@@ -806,6 +807,7 @@ export default function LastPayCertificatePage() {
     setError('');
     try {
       await downloadFormPdf(root, 'শেষ-বেতনের-প্রত্যয়নপত্র.pdf');
+      void apiFetch('/forms/last-pay-certificate/download', { method: 'POST' }).catch(() => undefined);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'PDF তৈরি করা যায়নি');
     } finally {

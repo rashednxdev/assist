@@ -145,6 +145,7 @@ export const navGroups: NavGroup[] = [
       },
       { href: '/admin/salary-access', label: 'Salary bill access', icon: Wallet, requireSuperAdmin: true },
       { href: '/admin/salary-help', label: 'Salary help', icon: HelpCircle, requirePlatformAdmin: true },
+      { href: '/admin/last-pay-certificate', label: 'LPC download report', icon: FileText, requirePlatformAdmin: true },
     ],
   },
 ];

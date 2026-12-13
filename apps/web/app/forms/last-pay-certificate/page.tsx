@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { Calendar, Download, Eye } from 'lucide-react';
+import { Calendar, Download, Eye, Trash2 } from 'lucide-react';
 import { NPS_2015, NPS_2026, PAY_GRADES, type PayGrade } from '@ibas/shared-types';
 import { downloadFormPdf } from '@/lib/salary-pdf';
 import { apiFetch } from '@/lib/api-client';
@@ -10,13 +10,16 @@ import {
   LastPayCertificateSheet,
   ADDRESSEE_OFFICES,
   emptyLastPayCertificate,
+  emptyPosting,
   formatNid,
   ledgerFundFields,
   ledgerMoneyDigits,
   fiscalYearOptions,
   ledgerMonthLabels,
+  SERVICE_REMARK_OPTIONS,
   type LastPayCertificateData,
   type LpcAdvance,
+  type LpcPosting,
   type LpcServiceRow,
 } from '@/components/forms/last-pay-certificate';
 
@@ -107,6 +110,34 @@ function dateCaret(masked: string, digitCount: number): number {
   return masked.length;
 }
 
+function applyDateKeyDown(e: KeyboardEvent<HTMLInputElement>, onChange: (value: string) => void) {
+  if (e.key !== 'Backspace' && e.key !== 'Delete') return;
+  const el = e.currentTarget;
+  const start = el.selectionStart ?? 0;
+  const end = el.selectionEnd ?? 0;
+  if (start !== end) return;
+  const value = el.value;
+  let from = start;
+  let to = start;
+  if (e.key === 'Backspace') {
+    if (start === 0) return;
+    from = start - 1;
+    if (value[from] === '-' && from > 0) from -= 1;
+  } else {
+    if (start >= value.length) return;
+    to = start + 1;
+    if (value[start] === '-' && to < value.length) to += 1;
+  }
+  e.preventDefault();
+  const kept = dateDigitsBefore(value, from);
+  const next = maskDate(value.slice(0, from) + value.slice(to));
+  onChange(next);
+  requestAnimationFrame(() => {
+    const caret = dateCaret(next, kept);
+    el.setSelectionRange(caret, caret);
+  });
+}
+
 function nidDigits(raw: string): string {
   return toBnDigits(toAsciiDigits(raw).replace(/\D/g, '').slice(0, 17));
 }
@@ -159,11 +190,27 @@ type ServiceTouch = {
   payManual: Set<string>;
   scaleManual: Set<string>;
   dateManual: Set<string>;
+  remarkManual: Set<string>;
   dateToManual: Set<number>;
 };
 
+const PAY_FIX_2026 = '2026-07-01';
+
 function postingKey(serviceIndex: number, postingIndex: number): string {
   return `${serviceIndex}:${postingIndex}`;
+}
+
+function isJulyFirst(dateText: string): boolean {
+  const iso = formToIso(dateText);
+  return /^\d{4}-07-01$/.test(iso);
+}
+
+function isPayFixation2026(dateText: string): boolean {
+  return formToIso(dateText) === PAY_FIX_2026;
+}
+
+function defaultRemarkForDate(dateText: string): string {
+  return isJulyFirst(dateText) ? 'বার্ষিক ইনক্রিমেন্ট' : '';
 }
 
 function scaleLabelFor(kind: '2015' | '2026', grade: PayGrade): string {
@@ -241,42 +288,108 @@ function julyDatesBetween(startIso: string, untilIso: string): string[] {
   return dates;
 }
 
-function fillJulyDates(row: LpcServiceRow): LpcServiceRow {
+function withPostingDefaults(prev: LpcPosting | undefined, date: string, touchKey: string, touch: ServiceTouch): LpcPosting {
+  const remarkManual = touch.remarkManual.has(touchKey);
+  return {
+    date,
+    pay: prev?.pay ?? '',
+    scale: prev?.scale ?? '',
+    remarks: remarkManual ? (prev?.remarks ?? '') : defaultRemarkForDate(date),
+  };
+}
+
+function fillJulyDates(row: LpcServiceRow, serviceIndex: number, touch: ServiceTouch): LpcServiceRow {
   const startIso = formToIso(row.date);
   const untilIso = formToIso(row.dateTo);
   if (!startIso || !untilIso) return { ...row, postings: [] };
   const dates = julyDatesBetween(startIso, untilIso);
-  const postings = dates.map((iso, n) => {
-    const prev = row.postings[n];
-    return { date: isoToForm(iso), pay: prev?.pay ?? '', scale: prev?.scale ?? '' };
-  });
+  const postings = dates.map((iso, n) =>
+    withPostingDefaults(row.postings[n], isoToForm(iso), postingKey(serviceIndex, n), touch),
+  );
   return { ...row, postings };
 }
 
-function applyPaySteps(row: LpcServiceRow, serviceIndex: number, touch: ServiceTouch): LpcServiceRow {
-  const firstPay = payNumber(row.postings[0]?.pay ?? '');
-  const match = firstPay == null ? null : matchPayScale(firstPay, row.postings[0]?.date);
+/** Keep rows before `fromIndex`, set that row's date, then append each 01-07 until dateTo. */
+function rebuildPostingsFrom(
+  row: LpcServiceRow,
+  serviceIndex: number,
+  fromIndex: number,
+  dateText: string,
+  touch: ServiceTouch,
+): LpcServiceRow {
+  const untilIso = formToIso(row.dateTo);
+  const startIso = formToIso(dateText);
+  if (!startIso || !untilIso || startIso >= untilIso) {
+    const kept = row.postings.slice(0, fromIndex);
+    const current = withPostingDefaults(row.postings[fromIndex], dateText, postingKey(serviceIndex, fromIndex), touch);
+    return { ...row, postings: [...kept, current] };
+  }
+  const kept = row.postings.slice(0, fromIndex);
+  const year = Number(startIso.slice(0, 4));
+  let july = startIso < `${year}-07-01` ? `${year}-07-01` : `${year + 1}-07-01`;
+  const dates = [startIso];
+  while (july < untilIso && dates.length < 80) {
+    dates.push(july);
+    july = `${Number(july.slice(0, 4)) + 1}-07-01`;
+  }
+  const rebuilt = dates.map((iso, offset) => {
+    const index = fromIndex + offset;
+    return withPostingDefaults(row.postings[index], isoToForm(iso), postingKey(serviceIndex, index), touch);
+  });
+  return { ...row, postings: [...kept, ...rebuilt] };
+}
+
+/**
+ * From `fillFrom`, if pay matches a scale step, fill later rows until before 01-07-2026.
+ * The 01-07-2026 row stays blank (user types) unless manually set.
+ */
+function applyPaySteps(
+  row: LpcServiceRow,
+  serviceIndex: number,
+  touch: ServiceTouch,
+  fillFrom = 0,
+): LpcServiceRow {
+  const base = row.postings[fillFrom];
+  const firstPay = payNumber(base?.pay ?? '');
+  const match = firstPay == null ? null : matchPayScale(firstPay, base?.date);
   if (!match) return row;
   const table = match.kind === '2015' ? NPS_2015 : NPS_2026;
   const steps = table[match.grade];
   const last = steps.length - 1;
   const postings = row.postings.map((posting, n) => {
     const key = postingKey(serviceIndex, n);
-    const manualPay = n > 0 && touch.payManual.has(key);
-    const step = steps[Math.min(match.index + n, last)] ?? steps[last] ?? 0;
-    const pay = manualPay ? posting.pay : toBnDigits(String(step));
+    if (n < fillFrom) return posting;
+    const manualPay = touch.payManual.has(key);
+    const fixation = isPayFixation2026(posting.date);
+    if (n > fillFrom && fixation && !manualPay) {
+      const blank = { ...posting, pay: '', scale: touch.scaleManual.has(key) ? posting.scale : '' };
+      if (!touch.remarkManual.has(key) && !posting.remarks) {
+        return { ...blank, remarks: defaultRemarkForDate(posting.date) };
+      }
+      return blank;
+    }
+    if (n > fillFrom && formToIso(posting.date) > PAY_FIX_2026 && !manualPay) {
+      return {
+        ...posting,
+        pay: '',
+        scale: touch.scaleManual.has(key) ? posting.scale : '',
+      };
+    }
+    const stepOffset = n - fillFrom;
+    const step = steps[Math.min(match.index + stepOffset, last)] ?? steps[last] ?? 0;
+    const pay = n === fillFrom || manualPay ? posting.pay : toBnDigits(String(step));
     if (touch.scaleManual.has(key)) return { ...posting, pay };
     const amount = payNumber(pay);
-    const own = manualPay ? (amount == null ? null : matchPayScale(amount, posting.date)) : match;
-    if (!own || !posting.date) return { ...posting, pay, scale: manualPay ? posting.scale : '' };
+    const own = manualPay || n === fillFrom ? (amount == null ? null : matchPayScale(amount, posting.date)) : match;
+    if (!own || !posting.date) return { ...posting, pay, scale: manualPay || n === fillFrom ? posting.scale : '' };
     return { ...posting, pay, scale: scaleForStep(own.grade, posting.date) };
   });
   return { ...row, postings };
 }
 
 function deriveService(row: LpcServiceRow, serviceIndex: number, touch: ServiceTouch, refillDates: boolean): LpcServiceRow {
-  const dated = refillDates ? fillJulyDates(row) : row;
-  return applyPaySteps(dated, serviceIndex, touch);
+  const dated = refillDates ? fillJulyDates(row, serviceIndex, touch) : row;
+  return applyPaySteps(dated, serviceIndex, touch, 0);
 }
 
 function RadioField({
@@ -471,31 +584,7 @@ function Field({
           inputMode="numeric"
           placeholder="dd-mm-yyyy"
           onChange={(e) => onChange(maskDate(e.target.value))}
-          onKeyDown={(e) => {
-            if (e.key !== 'Backspace' && e.key !== 'Delete') return;
-            const el = e.currentTarget;
-            const start = el.selectionStart ?? 0;
-            const end = el.selectionEnd ?? 0;
-            if (start !== end) return;
-            const value = el.value;
-            let from = start;
-            let to = start;
-            if (e.key === 'Backspace') {
-              if (start === 0) return;
-              from = start - 1;
-              if (value[from] === '-' && from > 0) from -= 1;
-            } else {
-              if (start >= value.length) return;
-              to = start + 1;
-              if (value[start] === '-' && to < value.length) to += 1;
-            }
-            e.preventDefault();
-            const kept = dateDigitsBefore(value, from);
-            const next = maskDate(value.slice(0, from) + value.slice(to));
-            onChange(next);
-            const caret = dateCaret(next, kept);
-            requestAnimationFrame(() => el.setSelectionRange(caret, caret));
-          }}
+          onKeyDown={(e) => applyDateKeyDown(e, onChange)}
           className="lpc-field-control"
         />
         <SuggestList id={suggest.listId} values={suggest.values} />
@@ -675,6 +764,7 @@ export default function LastPayCertificatePage() {
   const payManual = useRef<Set<string>>(new Set());
   const scaleManual = useRef<Set<string>>(new Set());
   const dateManual = useRef<Set<string>>(new Set());
+  const remarkManual = useRef<Set<string>>(new Set());
   const dateToManual = useRef<Set<number>>(new Set());
   const basicManual = useRef(false);
 
@@ -683,18 +773,72 @@ export default function LastPayCertificatePage() {
       payManual: payManual.current,
       scaleManual: scaleManual.current,
       dateManual: dateManual.current,
+      remarkManual: remarkManual.current,
       dateToManual: dateToManual.current,
     };
   }
 
   function trimServiceTouch(serviceIndex: number, length: number) {
-    for (const memory of [payManual.current, scaleManual.current, dateManual.current]) {
+    for (const memory of [payManual.current, scaleManual.current, dateManual.current, remarkManual.current]) {
       for (const key of [...memory]) {
         if (!key.startsWith(`${serviceIndex}:`)) continue;
         const index = Number(key.slice(key.indexOf(':') + 1));
         if (index >= length) memory.delete(key);
       }
     }
+  }
+
+  function shiftServiceTouch(serviceIndex: number, fromIndex: number) {
+    for (const memory of [payManual.current, scaleManual.current, dateManual.current, remarkManual.current]) {
+      const moving = [...memory]
+        .map((key) => {
+          if (!key.startsWith(`${serviceIndex}:`)) return null;
+          const index = Number(key.slice(key.indexOf(':') + 1));
+          if (!Number.isFinite(index) || index < fromIndex) return null;
+          return { key, index };
+        })
+        .filter((item): item is { key: string; index: number } => item != null)
+        .sort((a, b) => b.index - a.index);
+      for (const item of moving) {
+        memory.delete(item.key);
+        memory.add(`${serviceIndex}:${item.index + 1}`);
+      }
+    }
+  }
+
+  function unshiftServiceTouch(serviceIndex: number, removedIndex: number) {
+    for (const memory of [payManual.current, scaleManual.current, dateManual.current, remarkManual.current]) {
+      memory.delete(`${serviceIndex}:${removedIndex}`);
+      const moving = [...memory]
+        .map((key) => {
+          if (!key.startsWith(`${serviceIndex}:`)) return null;
+          const index = Number(key.slice(key.indexOf(':') + 1));
+          if (!Number.isFinite(index) || index <= removedIndex) return null;
+          return { key, index };
+        })
+        .filter((item): item is { key: string; index: number } => item != null)
+        .sort((a, b) => a.index - b.index);
+      for (const item of moving) {
+        memory.delete(item.key);
+        memory.add(`${serviceIndex}:${item.index - 1}`);
+      }
+    }
+  }
+
+  function previousPostingIso(row: LpcServiceRow, postingIndex: number): string {
+    for (let i = postingIndex - 1; i >= 0; i -= 1) {
+      const iso = formToIso(row.postings[i]?.date ?? '');
+      if (iso) return iso;
+    }
+    return formToIso(row.date);
+  }
+
+  function nextPostingIso(row: LpcServiceRow, postingIndex: number): string {
+    for (let i = postingIndex + 1; i < row.postings.length; i += 1) {
+      const iso = formToIso(row.postings[i]?.date ?? '');
+      if (iso) return iso;
+    }
+    return '';
   }
 
   function set<K extends keyof LastPayCertificateData>(key: K, value: LastPayCertificateData[K]) {
@@ -762,10 +906,12 @@ export default function LastPayCertificatePage() {
 
   function setServiceDate(index: number, value: string) {
     const masked = maskDate(value);
+    const complete = Boolean(formToIso(masked));
     setData((prev) => {
       let nextBasic = prev.basic;
       const service = prev.service.map((row, i) => {
         if (i !== index) return row;
+        if (!complete) return { ...row, date: masked };
         let next = deriveService({ ...row, date: masked }, i, touch(), true);
         if (i === 0 && next.postings.length > 0 && !next.postings[0]?.pay && prev.basic && !payManual.current.has(postingKey(0, 0))) {
           const postings = next.postings.map((posting, n) => (n === 0 ? { ...posting, pay: prev.basic } : posting));
@@ -782,13 +928,16 @@ export default function LastPayCertificatePage() {
   function setServiceDateTo(index: number, value: string) {
     const masked = clampUntil(maskDate(value));
     const digits = toAsciiDigits(masked).replace(/\D/g, '');
+    const complete = Boolean(formToIso(masked));
     if (digits) dateToManual.current.add(index);
     else dateToManual.current.delete(index);
     setData((prev) => {
       let nextBasic = prev.basic;
       const service = prev.service.map((row, i) => {
         if (i !== index) return row;
-        let next = deriveService({ ...row, dateTo: digits ? masked : '' }, i, touch(), true);
+        if (!digits) return { ...row, dateTo: '' };
+        if (!complete) return { ...row, dateTo: masked };
+        let next = deriveService({ ...row, dateTo: masked }, i, touch(), true);
         if (i === 0 && next.postings.length > 0 && !next.postings[0]?.pay && prev.basic && !payManual.current.has(postingKey(0, 0))) {
           const postings = next.postings.map((posting, n) => (n === 0 ? { ...posting, pay: prev.basic } : posting));
           next = applyPaySteps({ ...next, postings }, i, touch());
@@ -810,7 +959,7 @@ export default function LastPayCertificatePage() {
       const service = prev.service.map((row, i) => {
         if (i !== index) return row;
         const postings = row.postings.map((posting, n) => (n === postingIndex ? { ...posting, pay: amount } : posting));
-        const next = applyPaySteps({ ...row, postings }, i, touch());
+        const next = applyPaySteps({ ...row, postings }, i, touch(), postingIndex);
         if (i === 0 && !basicManual.current) nextBasic = latestServicePay(next);
         return next;
       });
@@ -828,9 +977,100 @@ export default function LastPayCertificatePage() {
         if (i !== index) return row;
         const postings = row.postings.map((posting, n) => (n === postingIndex ? { ...posting, scale: value } : posting));
         const next = { ...row, postings };
-        return value ? next : applyPaySteps(next, i, touch());
+        return value ? next : applyPaySteps(next, i, touch(), postingIndex);
       }),
     }));
+  }
+
+  function setPostingDate(index: number, postingIndex: number, value: string) {
+    const masked = maskDate(value);
+    const key = postingKey(index, postingIndex);
+    const iso = formToIso(masked);
+    dateManual.current.add(key);
+    setData((prev) => {
+      let nextBasic = prev.basic;
+      const service = prev.service.map((row, i) => {
+        if (i !== index) return row;
+        if (iso) {
+          const beforeIso = previousPostingIso(row, postingIndex);
+          const afterIso = nextPostingIso(row, postingIndex);
+          const untilIso = formToIso(row.dateTo);
+          if (beforeIso && iso <= beforeIso) return row;
+          if (afterIso && iso >= afterIso) return row;
+          if (untilIso && iso >= untilIso) return row;
+          let next = rebuildPostingsFrom(row, i, postingIndex, masked, touch());
+          if (i === 0 && postingIndex === 0) next = { ...next, date: masked };
+          next = applyPaySteps(next, i, touch(), Math.max(0, postingIndex - 1));
+          trimServiceTouch(i, next.postings.length);
+          if (i === 0 && !basicManual.current) nextBasic = latestServicePay(next);
+          return next;
+        }
+        const postings = row.postings.map((posting, n) => (n === postingIndex ? { ...posting, date: masked } : posting));
+        return { ...row, postings };
+      });
+      return { ...prev, basic: nextBasic, service };
+    });
+  }
+
+  function setPostingRemark(index: number, postingIndex: number, value: string) {
+    const key = postingKey(index, postingIndex);
+    if (value) remarkManual.current.add(key);
+    else remarkManual.current.delete(key);
+    setData((prev) => ({
+      ...prev,
+      service: prev.service.map((row, i) => {
+        if (i !== index) return row;
+        const postings = row.postings.map((posting, n) => (n === postingIndex ? { ...posting, remarks: value } : posting));
+        return { ...row, postings };
+      }),
+    }));
+  }
+
+  function addPostingRow(index: number, afterIndex: number) {
+    setData((prev) => {
+      let nextBasic = prev.basic;
+      const service = prev.service.map((row, i) => {
+        if (i !== index) return row;
+        const insertAt = Math.min(Math.max(afterIndex + 1, 0), row.postings.length);
+        const beforeIso = previousPostingIso(row, insertAt);
+        const afterIso = formToIso(row.postings[insertAt]?.date ?? '') || formToIso(row.dateTo);
+        let date = '';
+        if (beforeIso) {
+          const year = Number(beforeIso.slice(0, 4));
+          const candidate = beforeIso < `${year}-07-01` ? `${year}-07-01` : `${year + 1}-07-01`;
+          if (candidate > beforeIso && (!afterIso || candidate < afterIso)) date = isoToForm(candidate);
+        }
+        const inserted = date
+          ? withPostingDefaults(undefined, date, postingKey(i, insertAt), touch())
+          : emptyPosting();
+        shiftServiceTouch(i, insertAt);
+        if (date) dateManual.current.add(postingKey(i, insertAt));
+        const postings = [...row.postings.slice(0, insertAt), inserted, ...row.postings.slice(insertAt)];
+        let next = { ...row, postings };
+        if (date) next = applyPaySteps(next, i, touch(), Math.max(0, insertAt - 1));
+        trimServiceTouch(i, next.postings.length);
+        if (i === 0 && !basicManual.current) nextBasic = latestServicePay(next);
+        return next;
+      });
+      return { ...prev, basic: nextBasic, service };
+    });
+  }
+
+  function removePostingRow(index: number, postingIndex: number) {
+    setData((prev) => {
+      let nextBasic = prev.basic;
+      const service = prev.service.map((row, i) => {
+        if (i !== index) return row;
+        if (postingIndex < 0 || postingIndex >= row.postings.length) return row;
+        unshiftServiceTouch(i, postingIndex);
+        const postings = row.postings.filter((_, n) => n !== postingIndex);
+        trimServiceTouch(i, postings.length);
+        const next = { ...row, postings };
+        if (i === 0 && !basicManual.current) nextBasic = latestServicePay(next);
+        return next;
+      });
+      return { ...prev, basic: nextBasic, service };
+    });
   }
 
   function onFormKeyDown(event: KeyboardEvent<HTMLFormElement>) {
@@ -1203,7 +1443,7 @@ export default function LastPayCertificatePage() {
                 <Field label="পর্যন্ত" spot="extraTo" kind="date" value={data.extraTo} onChange={(v) => set('extraTo', v)} />
               </Block>
 
-              <Block title="১২। চাকরির বিবরণী ও স্বাক্ষর" anchor="12" onOpen={scrollAnchor}>
+              <Block title="১২। চাকরির বিবরণী ও স্বাক্ষর" anchor="12" onOpen={scrollAnchor} open>
                 <Field label="ক. প্রথম যোগদান" spot="firstJoin" kind="date" value={data.firstJoin} onChange={(v) => set('firstJoin', v)} />
                 <Field label="খ. বর্তমান পদে যোগদান" spot="currentJoin" kind="date" value={data.currentJoin} onChange={(v) => set('currentJoin', v)} />
                 <Field label="গ. জন্ম তারিখ" spot="birthDate" kind="date" value={data.birthDate} onChange={(v) => set('birthDate', v)} />
@@ -1218,26 +1458,51 @@ export default function LastPayCertificatePage() {
                     </div>
                     <Field wide label="অফিসিয়েটিং নিয়োগ" spot="service-officiating" value={row.payScale} onChange={(v) => setService(i, 'payScale', v)} />
                     <div className="overflow-x-auto">
-                      <table className="w-full border-collapse text-[16px] leading-tight">
+                      <table className="lpc-posting-table w-full border-collapse text-[15px] leading-tight">
                         <thead>
-                          <tr className="bg-slate-50 text-center text-[15px] text-slate-600">
+                          <tr className="bg-slate-50 text-center text-[14px] text-slate-600">
+                            <th className="lpc-posting-del-h border border-slate-200 px-0.5 py-1 font-semibold" aria-label="সারি মুছুন" />
                             <th className="border border-slate-200 px-1 py-1 font-semibold">তারিখ</th>
                             <th className="border border-slate-200 px-1 py-1 font-semibold">বেতন</th>
                             <th className="border border-slate-200 px-1 py-1 font-semibold">বেতন স্কেল</th>
+                            <th className="border border-slate-200 px-1 py-1 font-semibold">মন্তব্য</th>
+                            <th className="lpc-posting-add-h border border-slate-200 px-0.5 py-1 font-semibold" aria-label="সারি যোগ" />
                           </tr>
                         </thead>
                         <tbody>
                           {row.postings.map((posting, n) => (
                             <tr key={n}>
-                              <td className="border border-slate-200 px-1 py-1 font-bold text-slate-900">{posting.date}</td>
-                              <td className="border border-slate-200 p-0.5">
+                              <td className="lpc-posting-del border border-slate-200 p-0.5">
+                                <button
+                                  type="button"
+                                  className="lpc-del-posting"
+                                  aria-label={`${n + 1} সারি মুছুন`}
+                                  title="সারি মুছুন"
+                                  onClick={() => removePostingRow(i, n)}
+                                >
+                                  <Trash2 aria-hidden className="h-3.5 w-3.5" strokeWidth={2} />
+                                </button>
+                              </td>
+                              <td className="lpc-posting-date border border-slate-200 p-0.5">
+                                <input
+                                  aria-label={`${n + 1} সারি তারিখ`}
+                                  data-lpc-spot={`posting-${n}-date`}
+                                  value={posting.date}
+                                  inputMode="numeric"
+                                  placeholder="dd-mm-yyyy"
+                                  onChange={(e) => setPostingDate(i, n, e.target.value)}
+                                  onKeyDown={(e) => applyDateKeyDown(e, (v) => setPostingDate(i, n, v))}
+                                  className="lpc-cell font-bold"
+                                />
+                              </td>
+                              <td className={`border border-slate-200 p-0.5${isPayFixation2026(posting.date) ? ' lpc-pay-fix' : ''}`}>
                                 <CellInput
                                   memoryKey="চাকরির বেতন"
                                   label={`${n + 1} সারি বেতন`}
                                   spot={`posting-${n}-pay`}
                                   value={posting.pay}
                                   onChange={(v) => setPostingPay(i, n, v)}
-                                  className="lpc-cell"
+                                  className={`lpc-cell${isPayFixation2026(posting.date) ? ' lpc-pay-fix-input' : ''}`}
                                 />
                               </td>
                               <td className="border border-slate-200 p-0.5">
@@ -1256,14 +1521,53 @@ export default function LastPayCertificatePage() {
                                   ))}
                                 </select>
                               </td>
+                              <td className="lpc-posting-remark border border-slate-200 p-0.5">
+                                <select
+                                  aria-label={`${n + 1} সারি মন্তব্য`}
+                                  data-lpc-spot={`posting-${n}-remarks`}
+                                  value={posting.remarks}
+                                  onChange={(e) => setPostingRemark(i, n, e.target.value)}
+                                  className="lpc-cell lpc-remark-select"
+                                >
+                                  <option value="">{''}</option>
+                                  {SERVICE_REMARK_OPTIONS.map((option) => (
+                                    <option key={option} value={option}>
+                                      {option}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td className="lpc-posting-add border border-slate-200 p-0.5">
+                                <button
+                                  type="button"
+                                  className="lpc-add-posting"
+                                  aria-label={`${n + 1} সারির নিচে নতুন সারি যোগ`}
+                                  title="নতুন সারি যোগ"
+                                  onClick={() => addPostingRow(i, n)}
+                                >
+                                  +
+                                </button>
+                              </td>
                             </tr>
                           ))}
                         </tbody>
                       </table>
                     </div>
-                    <Field wide label="মন্তব্য" spot="service-remarks" value={row.remarks} onChange={(v) => setService(i, 'remarks', v)} />
+                    {row.postings.length === 0 ? (
+                      <button
+                        type="button"
+                        className="lpc-add-posting"
+                        aria-label="নতুন সারি যোগ"
+                        title="নতুন সারি যোগ"
+                        onClick={() => addPostingRow(i, -1)}
+                      >
+                        +
+                      </button>
+                    ) : null}
                   </div>
                 ))}
+              </Block>
+              <Block title="স্মারক ও প্রেরণ" anchor="memo" onOpen={scrollAnchor} open>
                 <Field label="স্মারক" spot="memoNo" value={data.memoNo} onChange={(v) => set('memoNo', v)} />
                 <Field label="স্মারকের তারিখ" spot="memoDate" kind="date" value={data.memoDate} onChange={(v) => set('memoDate', v)} />
                 <Field

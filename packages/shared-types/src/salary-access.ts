@@ -385,7 +385,7 @@ export interface SalaryStaffPriceRange {
 export const SALARY_DEFAULT_STAFF_PRICE_RANGES: readonly SalaryStaffPriceRange[] = [
   { from: 1, to: 10, rate: 20 },
   { from: 11, to: 50, rate: 15 },
-  { from: 51, to: 300, rate: 10 },
+  { from: 51, to: 1000, rate: 10 },
 ];
 
 /** General arrear / T.R. Form download credits — same range shape as staff (bills instead of employees). */
@@ -817,7 +817,7 @@ export interface SalaryContactsRecord {
 }
 
 /** Employees one user can keep in the office staff arrear bill (active and trashed). */
-export const SALARY_MAX_STAFF = 300;
+export const SALARY_MAX_STAFF = 1000;
 /** Offices a user prepares staff arrear bills for besides their own; not their registered office. */
 export const SALARY_MAX_STAFF_OFFICES = 20;
 

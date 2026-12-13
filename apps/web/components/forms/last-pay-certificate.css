@@ -300,7 +300,7 @@
 .lpc-service {
   width: 100%;
   margin-bottom: 1mm;
-  font-size: 10.6pt;
+  font-size: 9.6pt;
 }
 
 .lpc-service td {
@@ -314,7 +314,7 @@
   text-align: center;
   vertical-align: middle;
   height: auto;
-  font-size: 10.6pt;
+  font-size: 9.6pt;
 }
 
 .lpc-service td {
@@ -334,22 +334,27 @@
 
 .lpc-service th:nth-child(3),
 .lpc-service td:nth-child(3) {
-  width: 26mm;
+  width: 20mm;
+}
+
+.lpc-service th:nth-child(5),
+.lpc-service td:nth-child(5) {
+  width: 18mm;
 }
 
 .lpc-service th:nth-child(6),
 .lpc-service td:nth-child(6) {
-  width: 17mm;
+  width: 15mm;
 }
 
 .lpc-service th:nth-child(7),
 .lpc-service td:nth-child(7) {
-  width: 42mm;
+  width: 34mm;
 }
 
 .lpc-service th:nth-child(8),
 .lpc-service td:nth-child(8) {
-  width: 9mm;
+  width: 28mm;
 }
 
 .lpc-rise {
@@ -367,7 +372,7 @@
   overflow: hidden;
   white-space: nowrap;
   line-height: 1;
-  font-size: 10.6pt;
+  font-size: 9.6pt;
   transform: rotate(90deg);
   transform-origin: left top;
 }
@@ -391,7 +396,7 @@
 .lpc-date-range {
   padding-top: 1mm;
   overflow: hidden;
-  font-size: 10.6pt;
+  font-size: 9.6pt;
   line-height: 1.15;
   white-space: nowrap;
 }
@@ -401,8 +406,9 @@
 }
 
 .lpc-service td:nth-child(5) .lpc-slot,
-.lpc-service td:nth-child(7) .lpc-slot {
-  font-size: 10.6pt;
+.lpc-service td:nth-child(7) .lpc-slot,
+.lpc-service td:nth-child(8) .lpc-slot {
+  font-size: 9.6pt;
   white-space: nowrap;
 }
 
@@ -412,11 +418,13 @@
 
 .lpc-slot {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
   min-height: 8mm;
-  line-height: 1.2;
+  line-height: 1.15;
   text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .lpc-table td.left {
@@ -910,4 +918,90 @@
   color: #334155;
   font-size: 17px;
   font-weight: 600;
+}
+
+.lpc-form .lpc-pay-fix {
+  background: #ffe8e8;
+}
+
+.lpc-form .lpc-pay-fix-input {
+  background: #ffe8e8 !important;
+}
+
+.lpc-form .lpc-posting-table {
+  table-layout: fixed;
+}
+
+.lpc-form .lpc-posting-table .lpc-posting-date {
+  width: 6.2rem;
+}
+
+.lpc-form .lpc-posting-table .lpc-posting-remark {
+  width: 11rem;
+}
+
+.lpc-form .lpc-remark-select {
+  width: 100%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lpc-form .lpc-add-posting {
+  align-self: flex-start;
+  margin-top: 4px;
+  border: 1px dashed #94a3b8;
+  border-radius: 8px;
+  background: #f8fafc;
+  padding: 6px 12px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: #0a2f5b;
+  cursor: pointer;
+}
+
+.lpc-form .lpc-posting-add-h,
+.lpc-form .lpc-posting-add,
+.lpc-form .lpc-posting-del-h,
+.lpc-form .lpc-posting-del {
+  width: 2rem;
+  min-width: 2rem;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.lpc-form .lpc-posting-add .lpc-add-posting,
+.lpc-form .lpc-posting-del .lpc-del-posting {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.55rem;
+  height: 1.55rem;
+  margin: 0;
+  padding: 0;
+  border-radius: 6px;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.lpc-form .lpc-del-posting {
+  border: 1px solid transparent;
+  background: transparent;
+  color: #b91c1c;
+  cursor: pointer;
+}
+
+.lpc-form .lpc-del-posting:hover {
+  border-color: #fca5a5;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.lpc-form .lpc-add-posting:hover {
+  border-color: #1566b8;
+  background: #eef6fc;
+}
+
+.lpc-sheet .lpc-pay-fix-print {
+  background: #ffe8e8;
 }

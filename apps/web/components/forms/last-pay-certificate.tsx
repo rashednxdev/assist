@@ -43,6 +43,7 @@ export interface LpcPosting {
   date: string;
   pay: string;
   scale: string;
+  remarks: string;
 }
 
 export interface LpcServiceRow {
@@ -199,16 +200,31 @@ export function addresseeTitle(code: string): string {
   return ADDRESSEE_OFFICES.find(([key]) => key === code)?.[1] ?? '';
 }
 
+export const SERVICE_REMARK_OPTIONS = [
+  '১ম যোগদান',
+  'বার্ষিক ইনক্রিমেন্ট',
+  'সিলেকশন গ্রেড',
+  'টাইমস্কেল',
+  'পদোন্নতি',
+  'দক্ষতাজনিত ইনক্রিমেন্ট',
+  'অন্যান্য',
+] as const;
+
 export function emptyPosting(): LpcPosting {
-  return { date: '', pay: '', scale: '' };
+  return { date: '', pay: '', scale: '', remarks: '' };
 }
 
 function visiblePostings(rows: LpcPosting[]): LpcPosting[] {
   let last = -1;
   rows.forEach((row, index) => {
-    if (row.date || row.pay || row.scale) last = index;
+    if (row.date || row.pay || row.scale || row.remarks) last = index;
   });
   return rows.slice(0, last + 1);
+}
+
+function isPayFixation2026Date(dateText: string): boolean {
+  const ascii = dateText.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
+  return ascii === '01-07-2026';
 }
 
 const emptyService = (): LpcServiceRow => ({
@@ -817,7 +833,13 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
                       </td>
                       <td className="lpc-stack">
                         {postings.map((item, n) => (
-                          <div key={n} className="lpc-slot" data-lpc-spot={`posting-${n}-pay`}>{takaMark(item.pay) || '\u00a0'}</div>
+                          <div
+                            key={n}
+                            className={`lpc-slot${isPayFixation2026Date(item.date) ? ' lpc-pay-fix-print' : ''}`}
+                            data-lpc-spot={`posting-${n}-pay`}
+                          >
+                            {takaMark(item.pay) || '\u00a0'}
+                          </div>
                         ))}
                       </td>
                       <td className="lpc-stack">
@@ -825,7 +847,11 @@ export function LastPayCertificateSheet({ data }: { data: LastPayCertificateData
                           <div key={n} className="lpc-slot" data-lpc-spot={`posting-${n}-scale`}>{bnNum(item.scale) || '\u00a0'}</div>
                         ))}
                       </td>
-                      <td className="lpc-stack" data-lpc-spot="service-remarks">{bnNum(row.remarks)}</td>
+                      <td className="lpc-stack">
+                        {postings.map((item, n) => (
+                          <div key={n} className="lpc-slot" data-lpc-spot={`posting-${n}-remarks`}>{bnNum(item.remarks) || '\u00a0'}</div>
+                        ))}
+                      </td>
                     </tr>
                   );
                 })}

@@ -22,7 +22,7 @@ export const HOME_PATH = LEARNING_HOME;
 export const SALARY_HOME = '/salary';
 
 /** Paths every signed-in user may open without Home/product grant. */
-const PUBLIC_SIGNED_IN_PREFIXES = ['/salary', '/settings', '/packages'] as const;
+const PUBLIC_SIGNED_IN_PREFIXES = ['/salary', '/settings', '/packages', '/forms'] as const;
 
 /** Product routes — require grant (or platform admin / content staff). `/learning` kept for legacy redirects. */
 const LEARNING_ROUTE_PREFIXES = [

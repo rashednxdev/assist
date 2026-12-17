@@ -1,0 +1,485 @@
+.form21-sheet {
+  font-family: 'Nikosh', 'Noto Sans Bengali', serif;
+  color: #000;
+  background: #fff;
+}
+
+.form21-sheet .tr-page.form21-page,
+.form21-sheet.salary-tr-form.tr-capture .tr-page.form21-page {
+  box-sizing: border-box;
+  width: 210mm;
+  height: 297mm;
+  min-height: 297mm;
+  max-height: 297mm;
+  padding: 8mm 12mm 7mm 16mm;
+  overflow: hidden;
+  background: #fff;
+  font-size: 10pt;
+  line-height: 1.28;
+}
+
+.form21-head {
+  position: relative;
+  text-align: center;
+  margin-bottom: 2mm;
+  min-height: 14mm;
+}
+
+.form21-kicker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 9.5pt;
+  text-align: left;
+  line-height: 1.25;
+}
+
+.form21-kicker-right {
+  position: absolute;
+  top: 0;
+  right: 0;
+  font-size: 9.5pt;
+  text-align: right;
+  display: flex;
+  align-items: baseline;
+  gap: 1mm;
+  max-width: 55mm;
+}
+
+.form21-title {
+  margin: 0;
+  padding-top: 6mm;
+  font-size: 13.5pt;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.form21-office {
+  margin: 1.5mm 0 1mm;
+}
+
+.form21-line {
+  display: flex;
+  align-items: baseline;
+  gap: 1.5mm;
+  min-width: 0;
+}
+
+.form21-line + .form21-line {
+  margin-top: 0.4mm;
+}
+
+.form21-label {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.form21-fill {
+  flex: 1 1 auto;
+  min-width: 8mm;
+  border-bottom: 1px dotted #000;
+  min-height: 3.8mm;
+  padding: 0 0.4mm;
+  font-weight: 700;
+}
+
+.form21-fill.w-sm {
+  flex: 0 0 22mm;
+  max-width: 28mm;
+}
+
+.form21-fill.w-md {
+  flex: 0 0 34mm;
+  max-width: 42mm;
+}
+
+.form21-opcode-row {
+  display: flex;
+  align-items: center;
+  gap: 2mm;
+  margin: 1.5mm 0 2mm;
+  flex-wrap: wrap;
+}
+
+.form21-code-boxes {
+  display: inline-flex;
+  gap: 0;
+}
+
+.form21-code-boxes span {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 5mm;
+  height: 5.6mm;
+  border: 1px solid #000;
+  border-right-width: 0;
+  font-weight: 700;
+  font-size: 9.5pt;
+}
+
+.form21-code-boxes span:last-child {
+  border-right-width: 1px;
+}
+
+.form21-track {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1fr;
+  gap: 1mm 3mm;
+  margin-bottom: 2mm;
+  font-size: 9.5pt;
+}
+
+.form21-track-col {
+  min-width: 0;
+}
+
+.form21-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 9.2pt;
+}
+
+.form21-table th,
+.form21-table td {
+  border: 1px solid #000;
+  padding: 0.7mm 1.1mm;
+  vertical-align: top;
+}
+
+.form21-table th {
+  font-weight: 700;
+  text-align: center;
+  background: #f5f5f5;
+}
+
+.form21-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.form21-table .center {
+  text-align: center;
+  vertical-align: middle;
+}
+
+.form21-eco-cell {
+  vertical-align: middle !important;
+  font-size: 10pt;
+}
+
+.form21-eco-name {
+  margin-top: 1mm;
+  font-size: 8pt;
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.form21-sanction-ref {
+  margin-top: 1.5mm;
+  font-size: 8.5pt;
+}
+
+.form21-total-row td {
+  font-weight: 700;
+}
+
+.form21-total-label {
+  text-align: right;
+}
+
+.form21-section-bar {
+  margin: 2mm 0 0;
+  padding: 0.8mm 1.2mm;
+  border: 1px solid #000;
+  border-bottom: 0;
+  font-weight: 700;
+  text-align: center;
+  background: #f5f5f5;
+  font-size: 9.5pt;
+}
+
+.form21-deduction {
+  border-top: 0;
+}
+
+.form21-code {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.form21-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.4mm;
+  height: 3.4mm;
+  border: 1px solid #000;
+  font-size: 8pt;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.form21-check.on::after {
+  content: '✓';
+  font-weight: 700;
+}
+
+.form21-words-cell {
+  text-align: left !important;
+  line-height: 1.35;
+}
+
+.form21-cert {
+  margin-top: 2.5mm;
+}
+
+.form21-cert-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.2mm;
+  margin-top: 1mm;
+  text-align: justify;
+  font-size: 9pt;
+  line-height: 1.35;
+}
+
+.form21-cert-no {
+  flex: 0 0 auto;
+  font-weight: 700;
+}
+
+.form21-cert-blank {
+  flex: 1;
+  border-bottom: 1px dotted #999;
+  min-height: 4mm;
+}
+
+.form21-footnote {
+  margin: 3mm 0 0;
+  font-size: 7.5pt;
+  line-height: 1.3;
+}
+
+.form21-overleaf {
+  margin-top: 2mm;
+  text-align: right;
+  font-size: 9pt;
+  font-weight: 700;
+}
+
+.form21-cert-cont {
+  margin-top: 2mm;
+}
+
+.form21-cheque-line {
+  margin-top: 2mm;
+}
+
+.form21-sig-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8mm;
+  margin-top: 8mm;
+}
+
+.form21-sig-box {
+  text-align: center;
+  font-size: 9pt;
+  line-height: 1.35;
+}
+
+.form21-sig-space {
+  min-height: 16mm;
+}
+
+.form21-sig-space.short {
+  min-height: 10mm;
+}
+
+.form21-sig-title {
+  border-top: 1px solid #000;
+  padding-top: 1mm;
+  margin-bottom: 1mm;
+  font-weight: 700;
+}
+
+.form21-budget {
+  margin-top: 6mm;
+  border: 1px solid #000;
+  padding: 1.5mm;
+}
+
+.form21-budget-head {
+  text-align: center;
+  font-weight: 700;
+  margin-bottom: 1.5mm;
+  font-size: 9.5pt;
+}
+
+.form21-budget-tables {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2mm;
+}
+
+.form21-budget-table th {
+  font-size: 9pt;
+}
+
+.form21-accounts {
+  margin-top: 5mm;
+  border-top: 2.5px solid #000;
+  padding-top: 2mm;
+}
+
+.form21-accounts-title {
+  font-weight: 700;
+  text-align: center;
+  margin-bottom: 2mm;
+  font-size: 11pt;
+  text-decoration: underline;
+  text-underline-offset: 1.5px;
+}
+
+.form21-accounts-signs {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 3mm;
+  margin-top: 3mm;
+}
+
+.form21-cheque-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2mm 5mm;
+  margin-top: 4mm;
+  font-size: 9.5pt;
+}
+
+.form21-accounts-note {
+  margin: 3mm 0 0;
+  font-size: 8pt;
+  line-height: 1.3;
+}
+
+.form21-unverified {
+  font-size: 8pt;
+  color: #555;
+  font-style: italic;
+}
+
+/* Note sheet */
+.form21-note-body {
+  font-size: 11pt;
+  line-height: 1.45;
+}
+
+.form21-note-subject {
+  margin-bottom: 4mm;
+  text-align: justify;
+}
+
+.form21-note-paras {
+  margin: 0 0 3mm;
+  padding-left: 6mm;
+}
+
+.form21-note-paras > li {
+  margin-bottom: 2.5mm;
+  text-align: justify;
+}
+
+.form21-note-list {
+  margin: 1.5mm 0 0 2mm;
+  padding: 0;
+  list-style: disc;
+}
+
+.form21-note-list li {
+  margin-bottom: 0.8mm;
+}
+
+.form21-note-budget {
+  width: 70%;
+  margin: 0 auto 4mm;
+  font-size: 10pt;
+}
+
+/* Sanction letter */
+.form21-gov-head {
+  text-align: center;
+  margin-bottom: 4mm;
+  line-height: 1.4;
+}
+
+.form21-gov-title {
+  font-size: 13pt;
+  font-weight: 700;
+  margin-bottom: 1mm;
+}
+
+.form21-memo-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 4mm;
+  margin: 3mm 0;
+}
+
+.form21-party {
+  margin: 3mm 0;
+  line-height: 1.45;
+}
+
+.form21-party-addr {
+  margin-left: 12mm;
+  font-size: 10pt;
+}
+
+.form21-sanction-subject {
+  margin: 3mm 0;
+  text-align: justify;
+}
+
+.form21-sanction-paras {
+  margin: 2mm 0 0;
+  padding-left: 6mm;
+}
+
+.form21-sanction-paras > li {
+  margin-bottom: 2.5mm;
+  text-align: justify;
+  line-height: 1.45;
+}
+
+.form21-sanction-sig {
+  margin-top: 14mm;
+  margin-left: auto;
+  width: 55mm;
+  text-align: center;
+  font-size: 10pt;
+  line-height: 1.4;
+}
+
+.form21-cc {
+  margin-top: 12mm;
+  font-size: 10pt;
+}
+
+.form21-cc-list {
+  margin: 1mm 0 0;
+  padding-left: 6mm;
+}
+
+.form21-cc-list li {
+  margin-bottom: 0.6mm;
+}
+
+@media print {
+  .form21-sheet .tr-page.form21-page {
+    page-break-after: always;
+  }
+}

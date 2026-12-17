@@ -47,6 +47,7 @@ import { deductionsRouter } from './domains/deductions/deductions.routes.js';
 import { vivaRouter } from './domains/viva/viva.routes.js';
 import { accountsRouter, paymentsRouter } from './domains/payments/payments.routes.js';
 import { formsRouter } from './domains/forms/forms.routes.js';
+import { form21Router } from './domains/form21/form21.routes.js';
 import { mobileForceUpdateGuard } from './middleware/mobileForceUpdate.js';
 
 export function createApp(): Application {
@@ -131,6 +132,7 @@ export function createApp(): Application {
   app.use('/api/v1/deductions', deductionsRouter);
   app.use('/api/v1/viva', vivaRouter);
   app.use('/api/v1/forms', formsRouter);
+  app.use('/api/v1/form21', form21Router);
 
   app.use(errorHandler);
   return app;

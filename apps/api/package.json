@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
     "seed": "tsx scripts/seed/index.ts",
+    "seed:form21": "tsx scripts/seed/form21-only.ts",
     "seed:question-types": "tsx scripts/seed/question-types.ts",
     "migrate:indexes": "tsx scripts/migrations/create-indexes.ts",
     "migrate:explanations": "tsx scripts/migrations/migrate-explanation-sections.ts",

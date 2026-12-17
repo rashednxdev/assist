@@ -12,6 +12,7 @@ import { seedExamsData } from './exams-data.js';
 import { seedPapersData } from './papers-data.js';
 import { seedSubscriptionPlans } from './subscription-data.js';
 import { seedPensionData } from './pension-data.js';
+import { seedForm21Data } from './form21-data.js';
 
 async function seed() {
   const uri = process.env.MONGODB_URI;
@@ -68,6 +69,7 @@ async function seed() {
   await seedPensionData();
   await seedPapersData();
   await seedSubscriptionPlans();
+  await seedForm21Data();
 
   await mongoose.disconnect();
   console.log('Seed complete');

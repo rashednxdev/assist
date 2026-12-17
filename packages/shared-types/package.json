@@ -14,7 +14,8 @@
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "tsc && node --test dist/form-21-calc.test.js"
   },
   "dependencies": {
     "@ibas/shared-constants": "workspace:*",

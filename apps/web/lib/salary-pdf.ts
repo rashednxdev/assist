@@ -175,8 +175,17 @@ export async function downloadElementPdf(root: HTMLElement, fileName: string): P
 
 /** Renders every `.tr-page` inside `root` onto its own sheet and downloads them as one PDF. */
 export async function downloadFormPdf(root: HTMLElement, fileName: string): Promise<void> {
+  await downloadFormPdfFromRoots([root], fileName);
+}
+
+/**
+ * Renders every `.tr-page` across one or more form roots into a single PDF
+ * (e.g. Form 21 bill + note + sanction in one download).
+ */
+export async function downloadFormPdfFromRoots(roots: HTMLElement[], fileName: string): Promise<void> {
   const [{ toJpeg, getFontEmbedCSS }, { jsPDF }] = await loadPdfLibs();
-  root.classList.add('tr-capture');
+  const liveRoots = roots.filter(Boolean);
+  liveRoots.forEach((root) => root.classList.add('tr-capture'));
   const resets: Array<() => void> = [];
   try {
     if (document.fonts.status !== 'loaded') {
@@ -186,9 +195,10 @@ export async function downloadFormPdf(root: HTMLElement, fileName: string): Prom
       ]).catch(() => undefined);
       await document.fonts.ready;
     }
-    const pages = Array.from(root.querySelectorAll<HTMLElement>('.tr-page'));
+    const pages = liveRoots.flatMap((root) => Array.from(root.querySelectorAll<HTMLElement>('.tr-page')));
     if (pages.length === 0) throw new Error('Nothing to download');
-    const fontEmbedCSS = (await embeddedNikoshCss()) || (await getFontEmbedCSS(root).catch(() => ''));
+    const fontEmbedCSS =
+      (await embeddedNikoshCss()) || (await getFontEmbedCSS(liveRoots[0]!).catch(() => ''));
     const prepared = pages.map((page) => {
       const sheet = sheetOf(page);
       resets.push(fitPage(page, sheet));
@@ -249,6 +259,6 @@ export async function downloadFormPdf(root: HTMLElement, fileName: string): Prom
     pdf.save(fileName);
   } finally {
     resets.forEach((reset) => reset());
-    root.classList.remove('tr-capture');
+    liveRoots.forEach((root) => root.classList.remove('tr-capture'));
   }
 }

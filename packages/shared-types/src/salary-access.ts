@@ -785,6 +785,10 @@ export interface SalaryBillAccessRecord {
   bulk_size: number;
   /** Taka for one download paid online (SSLCommerz) when no approved bill is left. */
   pdf_price: number;
+  /** Prepaid bill credits bought online. */
+  bill_slots: number;
+  /** Prepaid bill credits already used. */
+  bill_slots_used: number;
   /** Prepaid general-arrear download credits not used yet. */
   bill_slots_left: number;
   bill_price_ranges: SalaryBillPriceRange[];

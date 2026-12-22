@@ -859,10 +859,15 @@ export function SalaryStaffBill({
   const stampEach = deductStamp ? STAMP_DUTY : 0;
   const stamp = stampEach * valid.length;
   const remaining = access?.remaining ?? 0;
+  const billSlotsLeft = access?.bill_slots_left ?? 0;
+  const billsLeftToAdd = remaining + billSlotsLeft;
   const unlimited = Boolean(access?.unlimited);
   const slotsLeft = access?.staff_slots_left ?? 0;
   const canAddEmployee =
-    unlimited || slotsLeft > 0 || remaining > 0 || Boolean(access && access.bill_limit <= 0 && access.can_calculate);
+    unlimited ||
+    slotsLeft > 0 ||
+    billsLeftToAdd > 0 ||
+    Boolean(access && access.bill_limit <= 0 && billSlotsLeft <= 0 && access.can_calculate);
 
   function openBuy(message = '') {
     setBuyMessage(message);
@@ -1250,7 +1255,11 @@ export function SalaryStaffBill({
         {!unlimited && access ? (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
             <p className={`text-xs font-semibold ${canAddEmployee ? 'text-emerald-800' : 'text-rose-700'}`}>
-              {slotsLeft > 0 ? t.staffSlotsLeft(num(slotsLeft)) : canAddEmployee ? t.staffAddUsesBill(num(remaining)) : t.staffBuyNeeded}
+              {slotsLeft > 0
+                ? t.staffSlotsLeft(num(slotsLeft))
+                : canAddEmployee
+                  ? t.staffAddUsesBill(num(billsLeftToAdd))
+                  : t.staffBuyNeeded}
             </p>
             <Button type="button" size="sm" variant="outline" className="gap-1.5 border-[#0a2f5b] text-[#0a2f5b]" onClick={() => openBuy()}>
               <ShoppingCart className="h-3.5 w-3.5" />

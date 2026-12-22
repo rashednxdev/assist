@@ -571,7 +571,7 @@ const salaryEn = {
     'That name change is too large. Trash this employee and add a new one with the correct name.',
   staffAddLimit: (left: string) =>
     `No approved bills left to add another employee (remaining: ${left}). Request more from the admin.`,
-  staffAddUsesBill: (left: string) => `Adding an employee uses 1 approved bill. Bills left to add: ${left}.`,
+  staffAddUsesBill: (left: string) => `Adding an employee uses 1 bill. Bills left to add: ${left}.`,
   staffPrintFree: 'You can download the T.R. Form any time. Bills are used only when you add an employee.',
   staffSavedNote: 'These details are saved in your account so you can update the staff bill later.',
   staffSpecialNote: 'Special allowance: 15% for all staff (no substantive grade needed).',
@@ -1188,7 +1188,7 @@ const salaryBn: SalaryCopy = {
     'নামের এই পরিবর্তন খুব বড়। এই কর্মচারীকে ট্র্যাশ করে সঠিক নামে নতুন করে যোগ করুন।',
   staffAddLimit: (left) =>
     `আরও কর্মচারী যোগ করার জন্য অনুমোদিত বিল নেই (বাকি: ${left})। অ্যাডমিনের কাছে আরও অনুরোধ করুন।`,
-  staffAddUsesBill: (left) => `একজন কর্মচারী যোগ করলে ১টি অনুমোদিত বিল কাটে। যোগ করার জন্য বাকি বিল: ${left}।`,
+  staffAddUsesBill: (left) => `একজন কর্মচারী যোগ করলে ১টি বিল কাটে। যোগ করার জন্য বাকি বিল: ${left}।`,
   staffPrintFree: 'টি.আর. ফরম যেকোনো সময় ডাউনলোড করা যাবে। বিল শুধু কর্মচারী যোগ করার সময় কাটে।',
   staffSavedNote: 'পরে স্টাফ বিল হালনাগাদ করার জন্য এই তথ্য আপনার অ্যাকাউন্টে সংরক্ষিত থাকবে।',
   staffSpecialNote: 'বিশেষ সুবিধা: সকল স্টাফের জন্য ১৫% (স্থায়ী গ্রেড লাগবে না)।',

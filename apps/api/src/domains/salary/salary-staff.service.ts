@@ -92,7 +92,7 @@ export async function createMyStaff(user: AuthUser, dto: SalaryStaffDto): Promis
   const count = await SalaryStaff.countDocuments({ user_id: user.id });
   if (count >= SALARY_MAX_STAFF) throw badRequest(`You can add up to ${SALARY_MAX_STAFF} employees.`);
   await assertOwnStaffOffice(user.id, dto.staff_office_id);
-  /** One approved bill per employee added; print does not charge again. */
+  /** One bill credit or approved bill per employee added; print does not charge again. */
   await claimBillForStaffAdd(user);
   const now = new Date();
   const doc = await SalaryStaff.create({

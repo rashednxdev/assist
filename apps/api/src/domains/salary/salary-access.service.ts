@@ -242,7 +242,9 @@ export async function getMyBillAccess(user: AuthUser): Promise<SalaryBillAccessR
   const byOffice = officeContacts.contacts.length > 0;
   const unlimited = isPlatformAdmin(user);
   const remaining = remainingOf(doc);
-  const billSlotsLeft = Math.max(0, (calcDoc?.bill_slots ?? 0) - (calcDoc?.bill_slots_used ?? 0));
+  const billSlots = calcDoc?.bill_slots ?? 0;
+  const billSlotsUsed = calcDoc?.bill_slots_used ?? 0;
+  const billSlotsLeft = Math.max(0, billSlots - billSlotsUsed);
   const calc = calcInfo(calcDoc, freeLimit);
   const status: SalaryAccessStatus = unlimited ? 'approved' : (doc?.status ?? 'none');
   return {
@@ -257,6 +259,8 @@ export async function getMyBillAccess(user: AuthUser): Promise<SalaryBillAccessR
     free_tr_left: freeTr.left,
     bulk_size,
     pdf_price,
+    bill_slots: billSlots,
+    bill_slots_used: billSlotsUsed,
     bill_slots_left: billSlotsLeft,
     bill_price_ranges,
     staff_slots_left: Math.max(0, (calcDoc?.staff_slots ?? 0) - (calcDoc?.staff_slots_used ?? 0)),
@@ -490,8 +494,9 @@ function staffPaymentRequired(): AppError {
 }
 
 /**
- * Uses one paid employee place, else one approved bill, else a free calculation when adding a
- * staff employee. With none left the user is sent to buy employee places.
+ * Uses one paid staff place, else one prepaid bill credit, else one approved bill, else a free
+ * calculation when adding a staff employee. Print permission already covers those bill credits,
+ * so the user is sent to pay only when none of them are left.
  */
 export async function claimBillForStaffAdd(user: AuthUser): Promise<void> {
   if (isPlatformAdmin(user)) return;
@@ -503,6 +508,12 @@ export async function claimBillForStaffAdd(user: AuthUser): Promise<void> {
     { new: true },
   );
   if (paidSlot) return;
+  const paidBill = await SalaryCalcUsage.findOneAndUpdate(
+    { user_id: user.id, $expr: { $lt: [{ $ifNull: ['$bill_slots_used', 0] }, { $ifNull: ['$bill_slots', 0] }] } },
+    { $inc: { bill_slots_used: 1 }, $set: { updated_at: now } },
+    { new: true },
+  );
+  if (paidBill) return;
   const access = await SalaryBillAccess.findOne({ user_id: user.id });
   if (!access || access.bill_limit <= 0) {
     try {

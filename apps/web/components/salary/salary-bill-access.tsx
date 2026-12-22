@@ -16,16 +16,28 @@ function whatsappHref(number: string): string {
   return `https://wa.me/${intl}`;
 }
 
+/** Admin-approved bills and bills bought online, shown as one allowance. */
+function billAllowance(access: SalaryBillAccessRecord) {
+  const purchased = access.bill_slots ?? access.bill_slots_left;
+  const purchasedUsed = access.bill_slots_used ?? Math.max(0, purchased - access.bill_slots_left);
+  return {
+    approved: access.bill_limit + purchased,
+    used: access.bills_used + purchasedUsed,
+    remaining: access.remaining + access.bill_slots_left,
+  };
+}
+
 function statusLabel(t: SalaryCopy, access: SalaryBillAccessRecord): string {
-  if (access.unlimited || access.remaining > 0) return t.accessStatusApproved;
+  const allowance = billAllowance(access);
+  if (access.unlimited || allowance.remaining > 0) return t.accessStatusApproved;
   if (access.request.pending) return t.accessStatusPending;
   if (access.status === 'rejected') return t.accessStatusRejected;
-  if (access.bill_limit > 0) return t.accessStatusUsedUp;
+  if (allowance.approved > 0) return t.accessStatusUsedUp;
   return t.accessStatusNone;
 }
 
 function statusTone(access: SalaryBillAccessRecord): string {
-  if (access.unlimited || access.remaining > 0) return 'bg-emerald-50 text-emerald-800 ring-emerald-200';
+  if (access.unlimited || billAllowance(access).remaining > 0) return 'bg-emerald-50 text-emerald-800 ring-emerald-200';
   if (access.request.pending) return 'bg-amber-50 text-amber-900 ring-amber-200';
   return 'bg-slate-100 text-slate-700 ring-slate-200';
 }
@@ -171,8 +183,8 @@ export function SalaryBulkRequestDialog({
       ? undefined
       : access.status === 'rejected'
         ? t.accessRejected
-        : access.bill_limit > 0
-          ? t.accessUsedUp(localNum(locale, access.bill_limit))
+        : billAllowance(access).approved > 0
+          ? t.accessUsedUp(localNum(locale, billAllowance(access).approved))
           : t.accessNone);
 
   return (
@@ -182,7 +194,7 @@ export function SalaryBulkRequestDialog({
         <div className="flex items-start justify-between gap-3 bg-[#0a2f5b] px-5 py-3 text-white">
           <h2 className="flex items-center gap-2 text-base font-bold">
             <Plus className="h-5 w-5" />
-            {sent ? t.requestSent : pending ? t.requestUpdateBtn : access.remaining > 0 ? t.newBulkBtn : t.requestDialogTitle}
+            {sent ? t.requestSent : pending ? t.requestUpdateBtn : billAllowance(access).remaining > 0 ? t.newBulkBtn : t.requestDialogTitle}
           </h2>
           <button type="button" onClick={onClose} className="rounded-md p-1 hover:bg-white/15" aria-label={t.cancel}>
             <X className="h-5 w-5" />
@@ -262,39 +274,36 @@ export function SalaryBillAccessPanel({
   }
 
   const pending = access.request.pending;
+  const allowance = billAllowance(access);
 
   return (
     <SectionFrame title={t.accessTitle} badge={statusLabel(t, access)} badgeClass={statusTone(access)}>
       <div className="grid grid-cols-3 divide-x divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-slate-50/70">
         <div className="px-2 py-3 text-center sm:px-3">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{t.accessColApproved}</p>
-          <p className="mt-1 text-xl font-bold tabular-nums text-[#0a2f5b]">{num(access.bill_limit)}</p>
+          <p className="mt-1 text-xl font-bold tabular-nums text-[#0a2f5b]">{num(allowance.approved)}</p>
         </div>
         <div className="px-2 py-3 text-center sm:px-3">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{t.accessColUsed}</p>
-          <p className="mt-1 text-xl font-bold tabular-nums text-slate-800">{num(access.bills_used)}</p>
+          <p className="mt-1 text-xl font-bold tabular-nums text-slate-800">{num(allowance.used)}</p>
         </div>
         <div className="px-2 py-3 text-center sm:px-3">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{t.accessColRemaining}</p>
           <p
             className={`mt-1 text-xl font-bold tabular-nums ${
-              access.remaining > 0 || access.bill_slots_left > 0 ? 'text-emerald-700' : 'text-slate-800'
+              allowance.remaining > 0 ? 'text-emerald-700' : 'text-slate-800'
             }`}
           >
-            {num(access.remaining + access.bill_slots_left)}
+            {num(allowance.remaining)}
           </p>
         </div>
       </div>
 
-      {access.bill_slots_left > 0 ? (
-        <p className="text-xs font-medium text-emerald-800">{t.billSlotsLeft(num(access.bill_slots_left))}</p>
-      ) : null}
-
       {pending ? (
         <p className="text-xs font-medium text-amber-800">{t.accessWaiting}</p>
-      ) : access.remaining <= 0 && access.bill_slots_left <= 0 ? (
+      ) : allowance.remaining <= 0 ? (
         <p className="text-xs leading-relaxed text-slate-500">
-          {access.bill_limit > 0 ? t.accessUsedUp(num(access.bill_limit)) : t.accessNone}
+          {allowance.approved > 0 ? t.accessUsedUp(num(allowance.approved)) : t.accessNone}
         </p>
       ) : null}
     </SectionFrame>

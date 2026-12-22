@@ -78,8 +78,11 @@ export const sslcommerzInitSchema = z.discriminatedUnion('purpose', [
   }),
   z.object({
     purpose: z.literal('salary_staff'),
-    /** Staff bill employee places to buy; priced by the admin's ranges. */
-    employees: z.number().int().min(1, 'Buy at least 1 employee').max(1000),
+    /** Selected staff range. One purchase bills up to `range_to` staff. */
+    range_from: z.number().int().min(1).max(1000),
+    range_to: z.number().int().min(1).max(1000),
+    /** Repeat the same range purchase. 2 packs of a range ending at 100 credits 200 staff. */
+    packs: z.number().int().min(1, 'Buy the range at least once').max(20).default(1),
     return_path: returnPathSchema,
     client: clientSchema,
   }),

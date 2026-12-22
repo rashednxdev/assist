@@ -1,16 +1,20 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Loader2, Lock, Minus, Plus, ShieldCheck, Users, X } from 'lucide-react';
-import { salaryStaffPackPrice, salaryStaffUnitRate, type SalaryStaffPriceRange } from '@ibas/shared-types';
+import {
+  SALARY_STAFF_RANGE_PACKS_MAX,
+  salaryStaffRangePack,
+  type SalaryStaffPriceRange,
+} from '@ibas/shared-types';
 import { CheckoutPolicyConsent } from '@/components/billing/sslcommerz-checkout';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { localNum, localTaka, salaryCopy, type SalaryLocale } from '@/lib/salary-i18n';
 
 /**
- * Staff Arrear Bill: buy employee places online. Defaults to **one by one** (no bulk/range
- * approval needed). Volume ranges only change the per-employee rate when buying more at once.
+ * Staff Arrear Bill: pick a range and pay its set price.
+ * One purchase bills up to the range maximum; paying again adds that maximum again.
  */
 export function SalaryStaffPayDialog({
   locale,
@@ -35,28 +39,30 @@ export function SalaryStaffPayDialog({
   /** When set, the user must tick this before Proceed. Empty / omitted skips the tick-box. */
   confirmText?: string;
   onCancel: () => void;
-  onProceed: (employees: number) => void;
+  onProceed: (range: SalaryStaffPriceRange, packs: number) => void;
 }) {
   const t = salaryCopy(locale);
   const num = (v: string | number) => localNum(locale, v);
-  const sorted = [...ranges].sort((a, b) => a.from - b.from);
-  const max = Math.max(1, sorted.reduce((m, r) => Math.max(m, r.to), 1));
-  const unitForOne = salaryStaffUnitRate(sorted, 1);
-  // Always start at 1 so users without bulk/range approval can buy one by one.
-  const [count, setCount] = useState('1');
+  const sorted = useMemo(() => [...ranges].sort((a, b) => a.from - b.from), [ranges]);
+  const [selectedKey, setSelectedKey] = useState(() =>
+    sorted[0] ? `${sorted[0].from}-${sorted[0].to}` : '',
+  );
+  const [packsText, setPacksText] = useState('1');
   const needConfirm = Boolean(confirmText?.trim());
   const [accepted, setAccepted] = useState(false);
   const [policyAccepted, setPolicyAccepted] = useState(false);
-  const employees = Number(count);
-  const valid = Number.isInteger(employees) && employees >= 1 && employees <= max;
-  const price = valid ? salaryStaffPackPrice(sorted, employees) : null;
-  const unitRate = valid ? salaryStaffUnitRate(sorted, employees) : null;
-  const activeRange = valid ? sorted.find((r) => employees >= r.from && employees <= r.to) : undefined;
+  const selected = sorted.find((r) => `${r.from}-${r.to}` === selectedKey) ?? sorted[0];
+  const packs = Number(packsText);
+  const quote =
+    selected && Number.isInteger(packs)
+      ? salaryStaffRangePack(sorted, selected.from, selected.to, packs)
+      : null;
   const blocked = !policyAccepted || (needConfirm && !accepted);
 
   function step(delta: number) {
-    const next = Math.min(max, Math.max(1, (valid ? employees : 0) + delta));
-    setCount(String(next));
+    const current = Number.isInteger(packs) ? packs : 0;
+    const next = Math.min(SALARY_STAFF_RANGE_PACKS_MAX, Math.max(1, current + delta));
+    setPacksText(String(next));
   }
 
   return (
@@ -86,83 +92,80 @@ export function SalaryStaffPayDialog({
           {message ? <Alert variant="warning">{message}</Alert> : null}
           {slotsLeft > 0 ? <p className="text-sm font-medium text-emerald-800">{t.staffSlotsLeft(num(slotsLeft))}</p> : null}
 
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-3">
-            <p className="text-sm font-semibold text-emerald-950">{t.staffBuyOneTitle}</p>
-            <p className="mt-1 text-xs text-emerald-900">{t.staffBuyOneHint}</p>
-            <Button
-              type="button"
-              className="mt-3 w-full gap-2 bg-emerald-700 hover:bg-emerald-800 sm:w-auto"
-              disabled={busy || unitForOne == null}
-              onClick={() => setCount('1')}
-            >
-              {t.staffBuyOneBtn}
-              {unitForOne != null ? ` · ${localTaka(locale, unitForOne)}` : ''}
-            </Button>
-          </div>
-
-          <div className="space-y-1.5">
-            <label htmlFor="staff-buy-count" className="block text-sm font-semibold text-slate-800">
-              {t.staffBuyCount}
-            </label>
-            <div className="flex items-center gap-2">
-              <Button type="button" variant="outline" className="h-11 w-11 px-0" onClick={() => step(-1)} disabled={busy || !valid || employees <= 1} aria-label="−">
-                <Minus className="h-4 w-4" />
-              </Button>
-              <input
-                id="staff-buy-count"
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={max}
-                value={count}
-                disabled={busy}
-                onChange={(e) => setCount(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                className="h-11 w-28 rounded-lg border border-slate-300 bg-white text-center text-lg font-bold tabular-nums text-slate-900 focus:border-[#1566b8] focus:outline-none focus:ring-2 focus:ring-[#c5dff6]"
-              />
-              <Button type="button" variant="outline" className="h-11 w-11 px-0" onClick={() => step(1)} disabled={busy || (valid && employees >= max)} aria-label="+">
-                <Plus className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-
           <div className="overflow-hidden rounded-xl border border-slate-200 text-sm">
             <p className="bg-slate-50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-slate-600">{t.staffBuyRanges}</p>
             {sorted.map((r) => {
-              const on = activeRange === r;
+              const on = selected != null && r.from === selected.from && r.to === selected.to;
               return (
                 <button
                   key={`${r.from}-${r.to}`}
                   type="button"
                   disabled={busy}
-                  onClick={() => setCount(String(Math.max(r.from, valid && employees >= r.from && employees <= r.to ? employees : r.from)))}
+                  onClick={() => setSelectedKey(`${r.from}-${r.to}`)}
                   className={`flex w-full items-center justify-between gap-3 border-t border-slate-200 px-4 py-2.5 text-left transition-colors ${
                     on ? 'bg-[#eaf4fc] font-bold text-[#0a2f5b]' : 'hover:bg-slate-50'
                   }`}
                 >
-                  <span>{t.staffBuyRangeRow(num(r.from), num(r.to))}</span>
-                  <span className="font-mono">{t.staffBuyRate(num(r.rate))}</span>
+                  <span>
+                    <span className="block">{t.staffBuyRangeRow(num(r.from), num(r.to))}</span>
+                    <span className="mt-0.5 block text-xs font-medium text-slate-600">{t.staffBuyCapacity(num(r.to))}</span>
+                  </span>
+                  <span className="font-mono">{localTaka(locale, r.rate)}</span>
                 </button>
               );
             })}
           </div>
 
+          <div className="space-y-1.5">
+            <label htmlFor="staff-buy-packs" className="block text-sm font-semibold text-slate-800">
+              {t.staffBuyPacks}
+            </label>
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="outline" className="h-11 w-11 px-0" onClick={() => step(-1)} disabled={busy || packs <= 1} aria-label="−">
+                <Minus className="h-4 w-4" />
+              </Button>
+              <input
+                id="staff-buy-packs"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={SALARY_STAFF_RANGE_PACKS_MAX}
+                value={packsText}
+                disabled={busy}
+                onChange={(e) => setPacksText(e.target.value.replace(/\D/g, '').slice(0, 2))}
+                className="h-11 w-28 rounded-lg border border-slate-300 bg-white text-center text-lg font-bold tabular-nums text-slate-900 focus:border-[#1566b8] focus:outline-none focus:ring-2 focus:ring-[#c5dff6]"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 w-11 px-0"
+                onClick={() => step(1)}
+                disabled={busy || packs >= SALARY_STAFF_RANGE_PACKS_MAX}
+                aria-label="+"
+              >
+                <Plus className="h-4 w-4" />
+              </Button>
+            </div>
+            <p className="text-xs text-slate-600">{t.staffBuyPacksHint}</p>
+          </div>
+
           <div className="rounded-xl border border-slate-200 bg-slate-50">
             <div className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
-              <span className="text-slate-600">{t.staffBuyCount}</span>
-              <span className="font-semibold text-slate-900">{valid ? num(employees) : '—'}</span>
+              <span className="text-slate-600">{t.staffBuyPlaces}</span>
+              <span className="font-semibold text-slate-900">{quote ? num(quote.employees) : '—'}</span>
             </div>
-            {unitRate != null ? (
-              <div className="flex items-center justify-between gap-3 border-t border-slate-200 px-4 py-2.5 text-sm">
-                <span className="text-slate-600">{t.staffBuyUnitRate}</span>
-                <span className="font-mono font-semibold text-slate-900">{t.staffBuyRate(num(unitRate))}</span>
-              </div>
-            ) : null}
+            <div className="flex items-center justify-between gap-3 border-t border-slate-200 px-4 py-2.5 text-sm">
+              <span className="text-slate-600">{t.staffBuyRangePrice}</span>
+              <span className="font-mono font-semibold text-slate-900">{quote ? localTaka(locale, quote.rate) : '—'}</span>
+            </div>
             <div className="flex items-center justify-between gap-3 rounded-b-xl border-t-2 border-[#0a2f5b] bg-[#eaf4fc] px-4 py-3">
               <span className="font-bold text-[#0a2f5b]">{t.paySumTotal}</span>
-              <span className="font-mono text-xl font-extrabold text-[#0a2f5b]">{price != null ? localTaka(locale, price) : '—'}</span>
+              <span className="font-mono text-xl font-extrabold text-[#0a2f5b]">{quote ? localTaka(locale, quote.price) : '—'}</span>
             </div>
           </div>
-          {valid && price == null ? <p className="text-sm font-medium text-rose-700">{t.staffBuyNoRange}</p> : null}
+          {sorted.length === 0 || (selected && quote == null) ? (
+            <p className="text-sm font-medium text-rose-700">{t.staffBuyNoRange}</p>
+          ) : null}
           {error ? <Alert variant="error">{error}</Alert> : null}
 
           {needConfirm ? (
@@ -199,12 +202,12 @@ export function SalaryStaffPayDialog({
           </Button>
           <Button
             type="button"
-            onClick={() => onProceed(employees)}
-            disabled={busy || blocked || !valid || price == null}
+            onClick={() => selected && quote && onProceed(selected, quote.packs)}
+            disabled={busy || blocked || !selected || quote == null}
             className="gap-2 bg-emerald-700 px-6 hover:bg-emerald-800"
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}
-            {busy ? t.payRedirecting : price != null ? `${t.payProceed} · ${localTaka(locale, price)}` : t.payProceed}
+            {busy ? t.payRedirecting : quote ? `${t.payProceed} · ${localTaka(locale, quote.price)}` : t.payProceed}
           </Button>
         </div>
       </div>

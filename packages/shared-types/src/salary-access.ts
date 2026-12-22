@@ -375,18 +375,26 @@ export const SALARY_DEFAULT_PAY_CONFIRM_BN =
   'আমি ব্যক্তিগত সুবিধার জন্য এই সিস্টেম ব্যবহার করছি এবং সিস্টেম প্রসেসিং ফি হিসেবে নির্ধারিত অর্থ পরিশোধ করতে রাজি।';
 export const SALARY_PAY_CONFIRM_MAX = 500;
 
-/** Office staff bill employees bought online: `from`–`to` employees cost `rate` Taka each. */
+/**
+ * Office staff bill range bought online.
+ * Paying `rate` Taka once lets the user bill up to `to` staff (the range maximum).
+ * Paying the same range again adds another `to` staff.
+ */
 export interface SalaryStaffPriceRange {
   from: number;
   to: number;
+  /** Flat Taka price for one purchase of this range. */
   rate: number;
 }
 
 export const SALARY_DEFAULT_STAFF_PRICE_RANGES: readonly SalaryStaffPriceRange[] = [
-  { from: 1, to: 10, rate: 20 },
-  { from: 11, to: 50, rate: 15 },
-  { from: 51, to: 1000, rate: 10 },
+  { from: 1, to: 10, rate: 200 },
+  { from: 11, to: 50, rate: 750 },
+  { from: 51, to: 1000, rate: 10000 },
 ];
+
+/** How many times one checkout can buy the same staff range. */
+export const SALARY_STAFF_RANGE_PACKS_MAX = 20;
 
 /** General arrear / T.R. Form download credits — same range shape as staff (bills instead of employees). */
 export type SalaryBillPriceRange = SalaryStaffPriceRange;
@@ -404,9 +412,8 @@ export const SALARY_STAFF_PAYMENT_CODE = 'SALARY_STAFF_PAYMENT_REQUIRED';
 export const SALARY_BILL_PAYMENT_CODE = 'SALARY_BILL_PAYMENT_REQUIRED';
 
 /**
- * Taka per employee for a pack of `employees`. Matching range wins; otherwise the nearest
- * range's rate is used so a user can always buy **one by one** even when their count sits
- * outside the admin's volume ranges (no bulk/range approval needed).
+ * Taka per bill for a general-arrear pack of `bills`. Matching range wins; otherwise the nearest
+ * range's rate is used. Staff-range purchases use `salaryStaffRangePack` instead.
  */
 export function salaryStaffUnitRate(ranges: readonly SalaryStaffPriceRange[], employees: number): number | null {
   if (!Number.isInteger(employees) || employees < 1 || ranges.length === 0) return null;
@@ -420,10 +427,34 @@ export function salaryStaffUnitRate(ranges: readonly SalaryStaffPriceRange[], em
   return sorted[0]!.rate;
 }
 
-/** Total Taka for buying `employees` staff places, or null when no ranges are configured. */
+/** Total Taka for a general-arrear pack, using the same per-unit range rule. */
 export function salaryStaffPackPrice(ranges: readonly SalaryStaffPriceRange[], employees: number): number | null {
   const rate = salaryStaffUnitRate(ranges, employees);
   return rate == null ? null : employees * rate;
+}
+
+/**
+ * One staff-range purchase: price is the range's set amount, capacity is the range maximum.
+ * `packs` repeats that purchase (2 packs of 51–100 → 200 staff).
+ */
+export function salaryStaffRangePack(
+  ranges: readonly SalaryStaffPriceRange[],
+  from: number,
+  to: number,
+  packs: number,
+): { from: number; to: number; rate: number; packs: number; employees: number; price: number } | null {
+  if (!Number.isInteger(from) || !Number.isInteger(to) || !Number.isInteger(packs)) return null;
+  if (packs < 1 || packs > SALARY_STAFF_RANGE_PACKS_MAX) return null;
+  const range = ranges.find((r) => r.from === from && r.to === to);
+  if (!range || range.rate < 1 || range.to < 1) return null;
+  return {
+    from: range.from,
+    to: range.to,
+    rate: range.rate,
+    packs,
+    employees: range.to * packs,
+    price: range.rate * packs,
+  };
 }
 
 /** Taka per bill for a pack of `bills` (same tier rules as staff). */
@@ -439,7 +470,7 @@ export function salaryBillPackPrice(ranges: readonly SalaryBillPriceRange[], bil
 const staffPriceRangeSchema = z.object({
   from: z.number().int().min(1, 'Ranges start at 1 employee'),
   to: z.number().int().min(1).max(1000, 'Ranges end at 1000 employees'),
-  rate: z.number().int().min(1, 'Price per employee must be at least ৳1').max(100_000, 'Price is too large'),
+  rate: z.number().int().min(1, 'Price must be at least ৳1').max(100_000, 'Price is too large'),
 });
 
 function refinePriceRanges(

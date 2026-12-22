@@ -15,6 +15,7 @@ export interface IForm21UserSetup extends Document {
   controlling_officer_designation_bn?: string;
   receiving_officer_designation_bn?: string;
   sanction_sender_bn?: string;
+  sanction_sender_address_bn?: string;
   sanction_recipient_bn?: string;
   sanction_recipient_address_bn?: string;
   purpose_bn?: string;
@@ -37,6 +38,7 @@ const schema = new Schema<IForm21UserSetup>(
     controlling_officer_designation_bn: String,
     receiving_officer_designation_bn: String,
     sanction_sender_bn: String,
+    sanction_sender_address_bn: String,
     sanction_recipient_bn: String,
     sanction_recipient_address_bn: String,
     purpose_bn: String,

@@ -9,7 +9,7 @@ export interface ISalarySettings extends Document {
   bulk_price: number | null;
   /** Null means SALARY_DEFAULT_PDF_PRICE. Taka per download paid through SSLCommerz. */
   pdf_price: number | null;
-  /** Null means SALARY_DEFAULT_STAFF_PRICE_RANGES. Taka per staff bill employee, by range. */
+  /** Null means SALARY_DEFAULT_STAFF_PRICE_RANGES. Flat Taka price for one purchase of each staff range. */
   staff_price_ranges: Array<{ from: number; to: number; rate: number }> | null;
   /** Null means SALARY_DEFAULT_BILL_PRICE_RANGES. Taka per general arrear download, by range. */
   bill_price_ranges: Array<{ from: number; to: number; rate: number }> | null;

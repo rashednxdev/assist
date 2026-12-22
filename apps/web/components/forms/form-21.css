@@ -89,6 +89,10 @@
   max-width: 28mm;
 }
 
+.form21-fill.w-lg {
+  min-width: 48mm;
+}
+
 .form21-fill.w-md {
   flex: 0 0 34mm;
   max-width: 42mm;
@@ -241,10 +245,14 @@
   display: flex;
   align-items: flex-start;
   gap: 1.2mm;
-  margin-top: 1mm;
+  margin-top: 1.2mm;
   text-align: justify;
-  font-size: 9pt;
-  line-height: 1.35;
+  font-size: 8pt;
+  line-height: 1.32;
+}
+
+.form21-footnote-note {
+  margin-top: 1mm;
 }
 
 .form21-cert-no {
@@ -407,6 +415,42 @@
   width: 70%;
   margin: 0 auto 4mm;
   font-size: 10pt;
+}
+
+/* Summary sheet */
+.form21-summary-head {
+  margin-bottom: 5mm;
+}
+
+.form21-summary-title {
+  margin: 0 0 4mm;
+  text-align: center;
+  font-size: 12pt;
+  font-weight: 700;
+}
+
+.form21-summary-table {
+  font-size: 10.5pt;
+}
+
+.form21-summary-table th,
+.form21-summary-table td {
+  padding: 1.4mm 1.6mm;
+  vertical-align: middle;
+}
+
+.form21-summary-total-label {
+  text-align: right !important;
+  font-weight: 700;
+  padding-right: 3mm !important;
+}
+
+.form21-summary-sig {
+  margin: 18mm 0 0 auto;
+  width: 78mm;
+  text-align: center;
+  line-height: 1.45;
+  font-size: 11pt;
 }
 
 /* Sanction letter */

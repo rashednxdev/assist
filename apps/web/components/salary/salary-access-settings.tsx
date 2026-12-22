@@ -221,9 +221,9 @@ function PayPricesEditor() {
       <CardHeader>
         <CardTitle className="text-base">Range &amp; value pricing (SSLCommerz)</CardTitle>
         <CardDescription>
-          Set general arrear bill ranges and staff employee ranges. Users can buy any range one by one (or more at
-          once) online and then download / add staff for that count — no separate admin approval is needed after
-          payment.
+          Set general arrear bill ranges and staff ranges. A staff range has one set price. Buying it lets the user
+          bill up to that range’s highest staff number; buying it again adds the same number again. General bill
+          ranges still charge per download.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -300,7 +300,7 @@ function PayPricesEditor() {
             </div>
 
             <div className="space-y-2">
-              <p className="text-sm font-semibold">Staff arrear bill — price per employee by range</p>
+              <p className="text-sm font-semibold">Staff arrear bill — price for each range</p>
               {ranges.map((r, i) => (
                 <div key={i} className="grid items-end gap-2 sm:grid-cols-[repeat(3,minmax(0,1fr))_auto]">
                   <div className="space-y-1">
@@ -317,7 +317,7 @@ function PayPricesEditor() {
                   </div>
                   <div className="space-y-1">
                     <Label htmlFor={`range-rate-${i}`} className="text-xs">
-                      Price per employee (৳)
+                      Range price (৳)
                     </Label>
                     <Input id={`range-rate-${i}`} type="number" min={1} inputMode="numeric" value={r.rate} onChange={(e) => update(i, { rate: e.target.value })} />
                   </div>
@@ -355,9 +355,9 @@ function PayPricesEditor() {
                 </Button>
               </div>
               <p className="text-xs text-muted">
-                Ranges must not overlap. Users can always buy one bill or one employee at a time (no bulk approval).
-                Buying a larger count uses the matching range&apos;s rate, or the nearest range if the count sits in a
-                gap.
+                Ranges must not overlap. Staff: the range price is paid once, and the user can bill up to the
+                range&apos;s highest number. Paying the same range twice doubles that number. General bills: buying a
+                larger count uses the matching range&apos;s rate, or the nearest range if the count sits in a gap.
               </p>
             </div>
           </>

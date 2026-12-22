@@ -69,6 +69,7 @@ function serializeUserSetup(doc: InstanceType<typeof Form21UserSetup> | null) {
     controlling_officer_designation_bn: doc.controlling_officer_designation_bn || undefined,
     receiving_officer_designation_bn: doc.receiving_officer_designation_bn || undefined,
     sanction_sender_bn: doc.sanction_sender_bn || undefined,
+    sanction_sender_address_bn: doc.sanction_sender_address_bn || undefined,
     sanction_recipient_bn: doc.sanction_recipient_bn || undefined,
     sanction_recipient_address_bn: doc.sanction_recipient_address_bn || undefined,
     purpose_bn: doc.purpose_bn || undefined,
@@ -87,6 +88,7 @@ function serializeEco(
     /** Per-user budget when available; else 0 (admin master no longer owns this) */
     allocation_paisa: userBudget?.allocation_paisa ?? 0,
     opening_spent_paisa: userBudget?.opening_spent_paisa ?? 0,
+    has_user_budget: Boolean(userBudget),
     subheads: doc.subheads.map((s) => ({
       id: String(s._id),
       name_bn: s.name_bn,
@@ -161,10 +163,12 @@ function serializeBill(doc: InstanceType<typeof Form21Bill>) {
     economic_name_bn: doc.economic_name_bn,
     operational_code: doc.operational_code,
     rows: doc.rows.map((r) => ({
-      subhead_id: String(r.subhead_id),
+      subhead_id: r.subhead_id ? String(r.subhead_id) : '',
       subhead_name_bn: r.subhead_name_bn,
       vat_tag: r.vat_tag,
       description_bn: r.description_bn,
+      row_date: r.row_date || undefined,
+      quantity: r.quantity || undefined,
       amount_paisa: r.amount_paisa,
     })),
     clause_ticks: ticks,
@@ -255,21 +259,19 @@ export async function saveUserSetup(body: unknown, userId: string) {
     { user_id: userId },
     {
       $set: {
-        operational_code: input.operational_code,
-        office_name_bn: input.office_name_bn,
-        office_address_bn: input.office_address_bn,
-        ministry_bn: input.ministry_bn,
-        project_name_bn: input.project_name_bn,
-        ddo_name_bn: input.ddo_name_bn,
-        ddo_designation_bn: input.ddo_designation_bn,
-        ddo_office_code: input.ddo_office_code,
-        cheque_payee_bn: input.cheque_payee_bn,
-        controlling_officer_designation_bn: input.controlling_officer_designation_bn,
-        receiving_officer_designation_bn: input.receiving_officer_designation_bn,
-        sanction_sender_bn: input.sanction_sender_bn,
-        sanction_recipient_bn: input.sanction_recipient_bn,
-        sanction_recipient_address_bn: input.sanction_recipient_address_bn,
-        purpose_bn: input.purpose_bn,
+        operational_code: input.operational_code ?? '',
+        office_name_bn: input.office_name_bn ?? '',
+        office_address_bn: input.office_address_bn ?? '',
+        ministry_bn: input.ministry_bn ?? '',
+        project_name_bn: input.project_name_bn ?? '',
+        ddo_name_bn: input.ddo_name_bn ?? '',
+        ddo_designation_bn: input.ddo_designation_bn ?? '',
+        ddo_office_code: input.ddo_office_code ?? '',
+        sanction_sender_bn: input.sanction_sender_bn ?? '',
+        sanction_sender_address_bn: input.sanction_sender_address_bn ?? '',
+        sanction_recipient_bn: input.sanction_recipient_bn ?? '',
+        sanction_recipient_address_bn: input.sanction_recipient_address_bn ?? '',
+        purpose_bn: input.purpose_bn ?? '',
       },
     },
     { upsert: true, new: true, setDefaultsOnInsert: true },
@@ -468,17 +470,26 @@ export async function previewBill(body: unknown, userId?: string) {
     throw new AppError(
       400,
       'VOUCHER_MISMATCH',
-      `ঘোষিত মোট (${input.declared_gross_paisa}) ও ভাউচার যোগফল (${voucherSum}) মিলছে না`,
+      `ঘোষিত মোট (${input.declared_gross_paisa}) ও সার্ভিস টেবিল যোগফল (${voucherSum}) মিলছে না`,
     );
   }
 
-  const rows: Form21ExpenseRowInput[] = input.rows.map((r) => {
-    const sh = subById.get(r.subhead_id);
-    if (!sh || !sh.is_active) throw new AppError(400, 'VALIDATION_ERROR', 'উপখাত অবৈধ');
+  const rows: Form21ExpenseRowInput[] = input.rows.map((r, idx) => {
+    const sid = r.subhead_id?.trim();
+    if (sid) {
+      const sh = subById.get(sid);
+      if (!sh || !sh.is_active) throw new AppError(400, 'VALIDATION_ERROR', 'উপখাত অবৈধ');
+      return {
+        subheadId: sid,
+        amountPaisa: r.amount_paisa,
+        vatApplicable: sh.vat_tag === 'applicable',
+      };
+    }
+    // Service-table row — no subhead combo; VAT via eco rules on full total
     return {
-      subheadId: r.subhead_id,
+      subheadId: `service-${idx}`,
       amountPaisa: r.amount_paisa,
-      vatApplicable: sh.vat_tag === 'applicable',
+      vatApplicable: true,
     };
   });
 
@@ -532,20 +543,29 @@ export async function previewBill(body: unknown, userId?: string) {
     voucher_sum_paisa: voucherSum,
     declared_gross_paisa: input.declared_gross_paisa ?? null,
     remembered_previous_paisa: rememberedPrevious,
-    economic: serializeEco(eco, {
-      allocation_paisa: Number(userBudget?.allocation_paisa ?? 0),
-      opening_spent_paisa: Number(userBudget?.opening_spent_paisa ?? 0),
-    }),
+    economic: serializeEco(
+      eco,
+      userBudget
+        ? {
+            allocation_paisa: Number(userBudget.allocation_paisa ?? 0),
+            opening_spent_paisa: Number(userBudget.opening_spent_paisa ?? 0),
+          }
+        : null,
+    ),
     operational: {
       code: input.operational_code.trim(),
       name_bn: input.office_name_bn || input.operational_code.trim(),
     },
     rows: input.rows.map((r) => {
-      const sh = subById.get(r.subhead_id)!;
+      const sid = r.subhead_id?.trim();
+      const sh = sid ? subById.get(sid) : undefined;
       return {
         ...r,
-        subhead_name_bn: sh.name_bn,
-        vat_tag: sh.vat_tag,
+        subhead_id: sid || '',
+        subhead_name_bn: sh?.name_bn || r.description_bn || 'সার্ভিস',
+        vat_tag: (sh?.vat_tag ?? 'applicable') as 'applicable' | 'not_applicable',
+        row_date: r.row_date,
+        quantity: r.quantity,
       };
     }),
   };
@@ -592,7 +612,15 @@ export async function saveBill(body: unknown, userId: string, asFinal: boolean) 
     operational_code: input.operational_code.trim(),
     ministry_bn: input.ministry_bn,
     project_name_bn: input.project_name_bn,
-    rows: preview.rows,
+    rows: preview.rows.map((r) => ({
+      subhead_id: r.subhead_id ? new Types.ObjectId(r.subhead_id) : undefined,
+      subhead_name_bn: r.subhead_name_bn || r.description_bn || 'সার্ভিস',
+      vat_tag: r.vat_tag ?? 'applicable',
+      description_bn: r.description_bn || '',
+      row_date: r.row_date || '',
+      quantity: r.quantity || '',
+      amount_paisa: r.amount_paisa,
+    })),
     gross_paisa: preview.grossTotalPaisa,
     exclusive_vat_paisa: preview.exclusiveVatPaisa,
     payable_paisa: preview.payableTotalPaisa,

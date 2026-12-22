@@ -870,13 +870,20 @@ export function SalaryStaffBill({
     setBuyOpen(true);
   }
 
-  async function startBuy(employees: number) {
+  async function startBuy(range: { from: number; to: number }, packs: number) {
     setBuying(true);
     setBuyError('');
     try {
       const res = await apiFetch<{ data: SslcommerzInitResult }>('/payments/sslcommerz/init', {
         method: 'POST',
-        body: JSON.stringify({ purpose: 'salary_staff', employees, return_path: '/salary', client: 'web' }),
+        body: JSON.stringify({
+          purpose: 'salary_staff',
+          range_from: range.from,
+          range_to: range.to,
+          packs,
+          return_path: '/salary',
+          client: 'web',
+        }),
       });
       try {
         sessionStorage.setItem(SALARY_STAFF_PAY_KEY, JSON.stringify(res.data.tran_id));
@@ -1520,7 +1527,7 @@ export function SalaryStaffBill({
               : undefined
           }
           onCancel={() => setBuyOpen(false)}
-          onProceed={(employees) => void startBuy(employees)}
+          onProceed={(range, packs) => void startBuy(range, packs)}
         />
       ) : null}
 

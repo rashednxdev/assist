@@ -51,7 +51,8 @@ export type Form21OpCodeInput = z.infer<typeof form21OpCodeInputSchema>;
 
 /** Per-user Form 21 setup — filled by the user (no admin op-code master). */
 export const form21UserSetupSchema = z.object({
-  operational_code: z.string().trim().min(4).max(12).optional(),
+  /** ১৩ ডিজিট পর্যন্ত (ইংরেজি/বাংলা অঙ্ক) */
+  operational_code: z.string().trim().min(4).max(13).optional(),
   office_name_bn: optText(300),
   office_address_bn: optText(500),
   ministry_bn: optText(300),
@@ -59,10 +60,12 @@ export const form21UserSetupSchema = z.object({
   ddo_name_bn: optText(200),
   ddo_designation_bn: optText(200),
   ddo_office_code: optText(40),
+  /** Printed blank for handwriting — not collected in setup UI */
   cheque_payee_bn: optText(300),
   controlling_officer_designation_bn: optText(200),
   receiving_officer_designation_bn: optText(200),
   sanction_sender_bn: optText(300),
+  sanction_sender_address_bn: optText(500),
   sanction_recipient_bn: optText(300),
   sanction_recipient_address_bn: optText(500),
   purpose_bn: optText(500),
@@ -126,9 +129,14 @@ export const form21ClauseInputSchema = z.object({
 export type Form21ClauseInput = z.infer<typeof form21ClauseInputSchema>;
 
 export const form21ExpenseRowSchema = z.object({
-  subhead_id: z.string().trim().min(1),
+  /** Optional — service table rows need no admin subhead */
+  subhead_id: z.string().trim().optional().default(''),
   description_bn: z.string().trim().max(500).default(''),
+  row_date: z.string().trim().max(20).optional(),
+  quantity: z.string().trim().max(40).optional(),
   amount_paisa: z.coerce.number().int().positive(),
+  /** Extra editable service-table columns */
+  extras: z.record(z.string(), z.string()).optional(),
 });
 export type Form21ExpenseRow = z.infer<typeof form21ExpenseRowSchema>;
 
@@ -140,8 +148,8 @@ export const form21RateOverrideSchema = z.object({
 export type Form21RateOverride = z.infer<typeof form21RateOverrideSchema>;
 
 export const form21BillInputSchema = z.object({
-  /** User-entered op code (not from admin master) */
-  operational_code: z.string().trim().min(4).max(12),
+  /** User-entered op code — up to 13 digits (ASCII or Bangla digits) */
+  operational_code: z.string().trim().min(4).max(13),
   economic_code_id: z.string().trim().min(1),
   bill_no: z.string().trim().min(1).max(60),
   bill_date: z.string().trim().min(8).max(12),
@@ -159,7 +167,7 @@ export const form21BillInputSchema = z.object({
   cheque_payee_bn: optText(300),
   controlling_officer_designation_bn: optText(200),
   receiving_officer_designation_bn: optText(200),
-  /** আগে মোট লিখলে ভাউচার যোগফল এটার সাথে মিলতে হবে */
+  /** আগে মোট লিখলে সার্ভিস টেবিল যোগফল এটার সাথে মিলতে হবে */
   declared_gross_paisa: z.coerce.number().int().positive().optional(),
   /** শুধু user_editable নিয়মের হার ওভাররাইড */
   rate_overrides: z.array(form21RateOverrideSchema).max(40).default([]),
@@ -176,7 +184,8 @@ export type Form21BillInput = z.infer<typeof form21BillInputSchema>;
 
 export const FORM21_CONFIG_DEFAULTS = {
   rounding: 'HALF_UP' as const,
-  op_code_length_institution: 6,
-  op_code_length_special: 7,
+  /** Institutional / project op codes — up to 13 digits on Form 21 */
+  op_code_length_institution: 13,
+  op_code_length_special: 13,
   fiscal_year_label: '২০২৪-২৫',
 };

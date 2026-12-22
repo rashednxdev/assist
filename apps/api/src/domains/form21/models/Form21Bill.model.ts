@@ -1,10 +1,12 @@
 import mongoose, { Schema, type Document, type Types } from 'mongoose';
 
 export interface IForm21BillRow {
-  subhead_id: Types.ObjectId;
+  subhead_id?: Types.ObjectId;
   subhead_name_bn: string;
   vat_tag: 'applicable' | 'not_applicable';
   description_bn: string;
+  row_date?: string;
+  quantity?: string;
   amount_paisa: number;
 }
 
@@ -70,10 +72,12 @@ export interface IForm21Bill extends Document {
 
 const rowSchema = new Schema<IForm21BillRow>(
   {
-    subhead_id: { type: Schema.Types.ObjectId, required: true },
-    subhead_name_bn: { type: String, required: true },
-    vat_tag: { type: String, enum: ['applicable', 'not_applicable'], required: true },
+    subhead_id: { type: Schema.Types.ObjectId, required: false },
+    subhead_name_bn: { type: String, default: '' },
+    vat_tag: { type: String, enum: ['applicable', 'not_applicable'], default: 'not_applicable' },
     description_bn: { type: String, default: '' },
+    row_date: { type: String, default: '' },
+    quantity: { type: String, default: '' },
     amount_paisa: { type: Number, required: true },
   },
   { _id: false },

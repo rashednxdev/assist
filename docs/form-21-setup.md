@@ -30,9 +30,11 @@ Full seed (`pnpm seed`) also runs this.
 
 **Admin:** economic codes (subheads + deduction rates/`user_editable`) + clauses. No op-code master; no allocation/memo on eco.
 
-**User setup:** op code + office etc. (`/form21/user-setup`). **Per eco budget:** allocation + previous cost (`/form21/economic-codes/:id/budget-memory`) owned by the user.
+**User setup (first time only):** op code + office etc. (`/form21/user-setup`) filled in a modal and stored per user. Later bills reuse that setup; open the modal only to update.
 
-**User — bill (expanded):** economic code + total amount + vouchers only. Rates/budget/token/TIN stay collapsed. Same eco on a later bill pulls budget memory automatically so form + note + sanction fill from setup + this expense.
+**Per eco budget (first time per code):** allocation + previous cost (`/form21/economic-codes/:id/budget-memory`). After save, collapsed; Form 21 / note / grant show the same figures.
+
+**User — every bill:** expand only bill area — economic code + total amount + vouchers. Rates / extras / clauses stay collapsed.
 
 ## URLs
 

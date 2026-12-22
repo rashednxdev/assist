@@ -18,24 +18,34 @@ import {
   rateFromPercent,
   takaPaisaInWordsBn,
 } from '@ibas/shared-types';
-import { apiFetch } from '@/lib/api-client';
+import { useRouter } from 'next/navigation';
+import { apiFetch, ApiError } from '@/lib/api-client';
+import { getAccessToken } from '@/lib/auth';
 import { toBanglaDigits, toEnglishDigits } from '@/lib/bangla-format';
 import { downloadFormPdfFromRoots } from '@/lib/salary-pdf';
 import { Button } from '@/components/ui/button';
 import {
+  FORM21_OFFICIAL_CLAUSES,
   Form21NoteSheet,
   Form21SanctionSheet,
   Form21Sheet,
+  Form21SummarySheet,
   type Form21DisplayBill,
   type Form21DisplayClause,
 } from '@/components/forms/form-21';
+import {
+  EMPTY_FORM21_SETUP,
+  Form21SetupModal,
+  type Form21SetupDraft,
+} from '@/components/forms/form-21-setup-modal';
 import '@/components/forms/last-pay-certificate.css';
 
-type DocTab = 'bill1' | 'bill2' | 'note' | 'sanction';
+type DocTab = 'bill1' | 'bill2' | 'summary' | 'note' | 'sanction';
 
 const DOC_TABS: Array<{ id: DocTab; label: string }> = [
   { id: 'bill1', label: 'বিল পাতা ১' },
   { id: 'bill2', label: 'বিল পাতা ২' },
+  { id: 'summary', label: 'সামারী' },
   { id: 'note', label: 'নোট' },
   { id: 'sanction', label: 'মঞ্জুরী' },
 ];
@@ -49,10 +59,8 @@ type UserSetupApi = {
   ddo_name_bn?: string;
   ddo_designation_bn?: string;
   ddo_office_code?: string;
-  cheque_payee_bn?: string;
-  controlling_officer_designation_bn?: string;
-  receiving_officer_designation_bn?: string;
   sanction_sender_bn?: string;
+  sanction_sender_address_bn?: string;
   sanction_recipient_bn?: string;
   sanction_recipient_address_bn?: string;
   purpose_bn?: string;
@@ -86,6 +94,8 @@ type EcoCode = {
   head_type_bn?: string;
   allocation_paisa: number;
   opening_spent_paisa?: number;
+  /** True once this user saved budget for this eco code */
+  has_user_budget?: boolean;
   subheads: Subhead[];
   deduction_rules: DeductionRule[];
 };
@@ -98,10 +108,16 @@ type Clause = {
   sort_order: number;
 };
 
-type ExpenseRow = {
-  subhead_id: string;
-  description_bn: string;
-  amount_text: string;
+type ServiceColKind = 'serial' | 'date' | 'text' | 'qty' | 'money';
+type ServiceCol = {
+  id: string;
+  label: string;
+  kind: ServiceColKind;
+  removable: boolean;
+};
+type ServiceRow = {
+  id: string;
+  values: Record<string, string>;
 };
 
 type PreviewData = {
@@ -130,10 +146,12 @@ type PreviewData = {
   economic: EcoCode;
   operational: { code: string; name_bn?: string };
   rows: Array<{
-    subhead_id: string;
+    subhead_id?: string;
     description_bn: string;
     amount_paisa: number;
     subhead_name_bn: string;
+    row_date?: string;
+    quantity?: string;
     vat_tag: 'applicable' | 'not_applicable';
   }>;
 };
@@ -169,8 +187,42 @@ function moneyBn(paisa: number): string {
   return toBanglaDigits(formatPaisaAscii(paisa));
 }
 
-function emptyRow(): ExpenseRow {
-  return { subhead_id: '', description_bn: '', amount_text: '' };
+const DEFAULT_SERVICE_COLS: ServiceCol[] = [
+  { id: 'serial', label: 'ক্রমিক', kind: 'serial', removable: false },
+  { id: 'date', label: 'তারিখ', kind: 'date', removable: true },
+  { id: 'description', label: 'বিবরণ', kind: 'text', removable: false },
+  { id: 'qty', label: 'পরিমাণ', kind: 'qty', removable: true },
+  { id: 'amount', label: 'টাকা', kind: 'money', removable: false },
+];
+
+function newServiceRowId() {
+  return `r-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function emptyServiceRow(cols: ServiceCol[]): ServiceRow {
+  const values: Record<string, string> = {};
+  for (const c of cols) {
+    if (c.kind !== 'serial') values[c.id] = '';
+  }
+  return { id: newServiceRowId(), values };
+}
+
+/** Keep at most 13 digits (Bangla or English); drop other chars. */
+function clipOpCode(raw: string): string {
+  const out: string[] = [];
+  let digits = 0;
+  for (const ch of raw) {
+    const eng = toEnglishDigits(ch);
+    if (!/^\d$/.test(eng)) continue;
+    if (digits >= 13) break;
+    out.push(ch);
+    digits += 1;
+  }
+  return out.join('');
+}
+
+function opCodeDigits(raw: string): string {
+  return toEnglishDigits(raw).replace(/\D/g, '').slice(0, 13);
 }
 
 function ScaledPreview({ children }: { children: ReactNode }) {
@@ -333,6 +385,7 @@ function focusNextField(from: HTMLElement) {
 }
 
 export default function Form21Page() {
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -352,34 +405,33 @@ export default function Form21Page() {
   const [ddoName, setDdoName] = useState('');
   const [ddoDesignation, setDdoDesignation] = useState('');
   const [ddoOfficeCode, setDdoOfficeCode] = useState('');
-  const [chequePayee, setChequePayee] = useState('');
-  const [controllingOfficer, setControllingOfficer] = useState('');
-  const [receivingOfficer, setReceivingOfficer] = useState('');
   const [sanctionSender, setSanctionSender] = useState('');
+  const [sanctionSenderAddr, setSanctionSenderAddr] = useState('');
   const [sanctionRecipient, setSanctionRecipient] = useState('');
   const [sanctionRecipientAddr, setSanctionRecipientAddr] = useState('');
-  const [setupOpen, setSetupOpen] = useState(true);
-  const [extrasOpen, setExtrasOpen] = useState(false);
+  const [setupModalOpen, setSetupModalOpen] = useState(false);
+  const [hasSavedSetup, setHasSavedSetup] = useState(false);
+  const [setupError, setSetupError] = useState('');
   const [ratesOpen, setRatesOpen] = useState(false);
   const [budgetOpen, setBudgetOpen] = useState(false);
   const [clausesOpen, setClausesOpen] = useState(false);
+  const [colsOpen, setColsOpen] = useState(false);
+  const [newColLabel, setNewColLabel] = useState('');
 
   const [ecoId, setEcoId] = useState('');
 
-  const [billNo, setBillNo] = useState('');
-  const [billDate, setBillDate] = useState(todayBn);
-  const [voucherNo, setVoucherNo] = useState('');
-  const [tokenNo, setTokenNo] = useState('');
-  const [tin, setTin] = useState('');
-  const [bin, setBin] = useState('');
+  /** Printed sheet header left blank for handwriting; API gets silent bill no/date */
+  const nextBillNoRef = useRef('');
   const [purpose, setPurpose] = useState('');
-  const [declaredGrossText, setDeclaredGrossText] = useState('');
   const [rateOverridePct, setRateOverridePct] = useState<Record<string, string>>({});
   const [allocationOverrideText, setAllocationOverrideText] = useState('');
   const [previousOverrideText, setPreviousOverrideText] = useState('');
   const [rememberBudget, setRememberBudget] = useState(true);
 
-  const [rows, setRows] = useState<ExpenseRow[]>([emptyRow()]);
+  const [serviceCols, setServiceCols] = useState<ServiceCol[]>(DEFAULT_SERVICE_COLS);
+  const [serviceRows, setServiceRows] = useState<ServiceRow[]>(() => [
+    emptyServiceRow(DEFAULT_SERVICE_COLS),
+  ]);
   const [preview, setPreview] = useState<PreviewData | null>(null);
   const [clauseTicks, setClauseTicks] = useState<Record<string, boolean>>({});
 
@@ -388,10 +440,6 @@ export default function Form21Page() {
   const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const selectedEco = useMemo(() => ecoCodes.find((e) => e.id === ecoId), [ecoCodes, ecoId]);
-  const activeSubheads = useMemo(
-    () => (selectedEco?.subheads ?? []).filter((s) => s.is_active).sort((a, b) => a.sort_order - b.sort_order),
-    [selectedEco],
-  );
   const activeRules = useMemo(
     () =>
       (selectedEco?.deduction_rules ?? [])
@@ -400,26 +448,50 @@ export default function Form21Page() {
     [selectedEco],
   );
 
+  const amountColId = useMemo(
+    () => serviceCols.find((c) => c.kind === 'money')?.id ?? 'amount',
+    [serviceCols],
+  );
+  const dateColId = useMemo(
+    () => serviceCols.find((c) => c.kind === 'date')?.id ?? 'date',
+    [serviceCols],
+  );
+  const descColId = useMemo(
+    () => serviceCols.find((c) => c.kind === 'text' && c.id === 'description')?.id
+      ?? serviceCols.find((c) => c.kind === 'text')?.id
+      ?? 'description',
+    [serviceCols],
+  );
+  const qtyColId = useMemo(
+    () => serviceCols.find((c) => c.kind === 'qty')?.id ?? 'qty',
+    [serviceCols],
+  );
+
   const runningTotalPaisa = useMemo(() => {
-    return rows.reduce((sum, r) => {
-      const p = parseTakaPaisa(r.amount_text);
+    return serviceRows.reduce((sum, r) => {
+      const p = parseTakaPaisa(r.values[amountColId] ?? '');
       return sum + (p ?? 0);
     }, 0);
-  }, [rows]);
+  }, [serviceRows, amountColId]);
 
-  const declaredGrossPaisa = useMemo(() => parseTakaPaisa(declaredGrossText), [declaredGrossText]);
-  const declaredMismatch =
-    declaredGrossPaisa != null && declaredGrossPaisa > 0 && declaredGrossPaisa !== runningTotalPaisa;
-  const setupReady = Boolean(operationalCode.trim() && officeName.trim());
+  const setupReady = Boolean(opCodeDigits(operationalCode).length >= 4 && officeName.trim());
   const editableRules = useMemo(() => activeRules.filter((r) => r.user_editable), [activeRules]);
   const lockedRules = useMemo(() => activeRules.filter((r) => !r.user_editable), [activeRules]);
-  const hasPriorSpend = Boolean(selectedEco && (selectedEco.opening_spent_paisa ?? 0) > 0);
+  const budgetReady = Boolean(selectedEco?.has_user_budget);
+  const effectiveAllocationPaisa =
+    parseTakaPaisa(allocationOverrideText) ?? selectedEco?.allocation_paisa ?? 0;
+  const effectivePreviousPaisa =
+    parseTakaPaisa(previousOverrideText) ?? selectedEco?.opening_spent_paisa ?? 0;
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       setLoading(true);
       setError('');
+      if (!getAccessToken()) {
+        router.replace('/login?next=/forms/form-21');
+        return;
+      }
       try {
         const [ecos, cls, next, setupRes] = await Promise.all([
           apiFetch<{ data: EcoCode[] }>('/form21/economic-codes'),
@@ -430,36 +502,37 @@ export default function Form21Page() {
         if (cancelled) return;
         setEcoCodes(ecos.data);
         setClauses(cls.data);
-        setBillNo(next.data.bill_no);
+        // Do not put bill no/date on the printed sheet — leave blank for hand entry
+        nextBillNoRef.current = next.data.bill_no;
 
         const setup = setupRes.data;
         const hasUserSetup = Boolean(
           setup?.office_name_bn?.trim() || setup?.operational_code?.trim(),
         );
         const ticks: Record<string, boolean> = {};
-        for (const c of cls.data) ticks[c.key] = hasUserSetup;
+        for (const c of FORM21_OFFICIAL_CLAUSES) ticks[c.key] = hasUserSetup;
+        for (const c of cls.data) {
+          if (!(c.key in ticks)) ticks[c.key] = hasUserSetup;
+        }
         setClauseTicks(ticks);
 
         if (setup) {
-          setOperationalCode(setup.operational_code || '');
-          setOfficeName(setup.office_name_bn || '');
-          setOfficeAddress(setup.office_address_bn || '');
-          setMinistry(setup.ministry_bn || '');
-          setProjectName(setup.project_name_bn || '');
-          setDdoName(setup.ddo_name_bn || '');
-          setDdoDesignation(setup.ddo_designation_bn || '');
-          setDdoOfficeCode(setup.ddo_office_code || '');
-          setChequePayee(setup.cheque_payee_bn || '');
-          setControllingOfficer(setup.controlling_officer_designation_bn || '');
-          setReceivingOfficer(setup.receiving_officer_designation_bn || '');
-          setSanctionSender(setup.sanction_sender_bn || '');
-          setSanctionRecipient(setup.sanction_recipient_bn || '');
-          setSanctionRecipientAddr(setup.sanction_recipient_address_bn || '');
-          setPurpose(setup.purpose_bn || '');
-          if (hasUserSetup) setSetupOpen(false);
+          applySetupToForm(setup);
         }
+        setHasSavedSetup(hasUserSetup);
+        if (!hasUserSetup) setSetupModalOpen(true);
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'লোড ব্যর্থ');
+        if (!cancelled) {
+          const unauthorized =
+            (e instanceof ApiError && (e.message === 'Unauthorized' || e.code === 'UNAUTHORIZED')) ||
+            (e instanceof Error && e.message === 'Unauthorized');
+          if (unauthorized) {
+            router.replace('/login?next=/forms/form-21');
+            return;
+          }
+          setError(e instanceof Error ? e.message : 'লোড ব্যর্থ');
+          setSetupModalOpen(true);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -467,53 +540,88 @@ export default function Form21Page() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [router]);
 
-  function buildUserSetupBody() {
+  function applySetupToForm(setup: UserSetupApi | Form21SetupDraft) {
+    setOperationalCode(clipOpCode(setup.operational_code || ''));
+    setOfficeName(setup.office_name_bn || '');
+    setOfficeAddress(setup.office_address_bn || '');
+    setMinistry(setup.ministry_bn || '');
+    setProjectName(setup.project_name_bn || '');
+    setDdoName(setup.ddo_name_bn || '');
+    setDdoDesignation(setup.ddo_designation_bn || '');
+    setDdoOfficeCode(setup.ddo_office_code || '');
+    setSanctionSender(setup.sanction_sender_bn || '');
+    setSanctionSenderAddr(setup.sanction_sender_address_bn || '');
+    setSanctionRecipient(setup.sanction_recipient_bn || '');
+    setSanctionRecipientAddr(setup.sanction_recipient_address_bn || '');
+    setPurpose(setup.purpose_bn || '');
+  }
+
+  function currentSetupDraft(): Form21SetupDraft {
     return {
-      operational_code: operationalCode.trim() || undefined,
-      office_name_bn: officeName.trim() || undefined,
-      office_address_bn: officeAddress.trim() || undefined,
-      ministry_bn: ministry.trim() || undefined,
-      project_name_bn: projectName.trim() || undefined,
-      ddo_name_bn: ddoName.trim() || undefined,
-      ddo_designation_bn: ddoDesignation.trim() || undefined,
-      ddo_office_code: ddoOfficeCode.trim() || undefined,
-      cheque_payee_bn: chequePayee.trim() || undefined,
-      controlling_officer_designation_bn: controllingOfficer.trim() || undefined,
-      receiving_officer_designation_bn: receivingOfficer.trim() || undefined,
-      sanction_sender_bn: sanctionSender.trim() || undefined,
-      sanction_recipient_bn: sanctionRecipient.trim() || undefined,
-      sanction_recipient_address_bn: sanctionRecipientAddr.trim() || undefined,
-      purpose_bn: purpose.trim() || undefined,
+      ...EMPTY_FORM21_SETUP,
+      operational_code: operationalCode,
+      office_name_bn: officeName,
+      office_address_bn: officeAddress,
+      ministry_bn: ministry,
+      project_name_bn: projectName,
+      ddo_name_bn: ddoName,
+      ddo_designation_bn: ddoDesignation,
+      ddo_office_code: ddoOfficeCode,
+      sanction_sender_bn: sanctionSender,
+      sanction_sender_address_bn: sanctionSenderAddr,
+      sanction_recipient_bn: sanctionRecipient,
+      sanction_recipient_address_bn: sanctionRecipientAddr,
+      purpose_bn: purpose,
     };
   }
 
-  async function persistSetupFields() {
-    if (!operationalCode.trim()) {
-      setError('অপারেশন কোড লিখুন');
-      return;
-    }
-    if (!officeName.trim()) {
-      setError('দপ্তর / কার্যালয়ের নাম আবশ্যক');
-      return;
-    }
+  function buildUserSetupBody(draft: Form21SetupDraft) {
+    return {
+      operational_code: opCodeDigits(draft.operational_code) || undefined,
+      office_name_bn: draft.office_name_bn.trim() || undefined,
+      office_address_bn: draft.office_address_bn.trim() || undefined,
+      ministry_bn: draft.ministry_bn.trim() || undefined,
+      project_name_bn: draft.project_name_bn.trim() || undefined,
+      ddo_name_bn: draft.ddo_name_bn.trim() || undefined,
+      ddo_designation_bn: draft.ddo_designation_bn.trim() || undefined,
+      ddo_office_code: draft.ddo_office_code.trim() || undefined,
+      sanction_sender_bn: draft.sanction_sender_bn.trim() || undefined,
+      sanction_sender_address_bn: draft.sanction_sender_address_bn.trim() || undefined,
+      sanction_recipient_bn: draft.sanction_recipient_bn.trim() || undefined,
+      sanction_recipient_address_bn: draft.sanction_recipient_address_bn.trim() || undefined,
+      purpose_bn: draft.purpose_bn.trim() || undefined,
+    };
+  }
+
+  async function persistSetupFields(draft: Form21SetupDraft) {
     setBusy(true);
+    setSetupError('');
     setError('');
     try {
-      await apiFetch('/form21/user-setup', {
+      const res = await apiFetch<{ data: UserSetupApi }>('/form21/user-setup', {
         method: 'PUT',
-        body: JSON.stringify(buildUserSetupBody()),
+        body: JSON.stringify(buildUserSetupBody(draft)),
       });
-      setSetupOpen(false);
+      applySetupToForm(res.data ?? draft);
+      setHasSavedSetup(true);
+      setSetupModalOpen(false);
       setClauseTicks((prev) => {
         const next: Record<string, boolean> = { ...prev };
-        for (const key of Object.keys(next)) next[key] = true;
+        for (const c of FORM21_OFFICIAL_CLAUSES) next[c.key] = true;
         return next;
       });
-      setSavedMsg('আপনার সেটআপ সংরক্ষিত');
+      setSavedMsg('কমন সেটআপ ডাটাবেসে সংরক্ষিত — পরের প্রতিটি বিলে একই থাকবে');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'সেটআপ সংরক্ষণ ব্যর্থ');
+      const unauthorized =
+        (e instanceof ApiError && (e.message === 'Unauthorized' || e.code === 'UNAUTHORIZED')) ||
+        (e instanceof Error && e.message === 'Unauthorized');
+      if (unauthorized) {
+        router.replace('/login?next=/forms/form-21');
+        return;
+      }
+      setSetupError(e instanceof Error ? e.message : 'সেটআপ সংরক্ষণ ব্যর্থ');
     } finally {
       setBusy(false);
     }
@@ -522,15 +630,96 @@ export default function Form21Page() {
   function applyEco(eco: EcoCode | undefined) {
     setEcoId(eco?.id ?? '');
     setPreview(null);
-    setRows([emptyRow()]);
-    setDeclaredGrossText('');
+    setServiceRows([emptyServiceRow(serviceCols)]);
     setRateOverridePct({});
     if (eco) {
       setAllocationOverrideText(toBanglaDigits(formatPaisaAscii(eco.allocation_paisa)));
       setPreviousOverrideText(toBanglaDigits(formatPaisaAscii(eco.opening_spent_paisa ?? 0)));
+      setBudgetOpen(!eco.has_user_budget);
     } else {
       setAllocationOverrideText('');
       setPreviousOverrideText('');
+      setBudgetOpen(false);
+    }
+  }
+
+  function setServiceCell(rowId: string, colId: string, value: string) {
+    setServiceRows((list) =>
+      list.map((r) => (r.id === rowId ? { ...r, values: { ...r.values, [colId]: value } } : r)),
+    );
+  }
+
+  function addServiceColumn() {
+    const label = newColLabel.trim();
+    if (!label) return;
+    const id = `extra-${Date.now()}`;
+    const col: ServiceCol = { id, label, kind: 'text', removable: true };
+    setServiceCols((cols) => [...cols, col]);
+    setServiceRows((rows) => rows.map((r) => ({ ...r, values: { ...r.values, [id]: '' } })));
+    setNewColLabel('');
+  }
+
+  function removeServiceColumn(colId: string) {
+    const col = serviceCols.find((c) => c.id === colId);
+    if (!col?.removable) return;
+    setServiceCols((cols) => cols.filter((c) => c.id !== colId));
+    setServiceRows((rows) =>
+      rows.map((r) => {
+        const next = { ...r.values };
+        delete next[colId];
+        return { ...r, values: next };
+      }),
+    );
+  }
+
+  function serviceRowsForApi() {
+    return serviceRows
+      .map((r) => {
+        const amount_paisa = parseTakaPaisa(r.values[amountColId] ?? '') ?? 0;
+        const description_bn = (r.values[descColId] ?? '').trim();
+        const row_date = (r.values[dateColId] ?? '').trim() || undefined;
+        const quantity = (r.values[qtyColId] ?? '').trim() || undefined;
+        const extras: Record<string, string> = {};
+        for (const c of serviceCols) {
+          if (c.kind === 'serial' || c.id === amountColId || c.id === descColId || c.id === dateColId || c.id === qtyColId) {
+            continue;
+          }
+          const v = (r.values[c.id] ?? '').trim();
+          if (v) extras[c.label] = v;
+        }
+        return { description_bn, row_date, quantity, amount_paisa, extras };
+      })
+      .filter((r) => r.amount_paisa > 0);
+  }
+
+  async function persistBudgetFields() {
+    if (!ecoId) {
+      setError('অর্থনৈতিক কোড নির্বাচন করুন');
+      return;
+    }
+    const alloc = parseTakaPaisa(allocationOverrideText);
+    const prev = parseTakaPaisa(previousOverrideText);
+    if (alloc == null || alloc < 0) {
+      setError('মোট বরাদ্দ লিখুন');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const res = await apiFetch<{ data: EcoCode }>(`/form21/economic-codes/${ecoId}/budget-memory`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          allocation_paisa: alloc,
+          opening_spent_paisa: prev ?? 0,
+        }),
+      });
+      setEcoCodes((list) => list.map((e) => (e.id === ecoId ? { ...e, ...res.data, has_user_budget: true } : e)));
+      setBudgetOpen(false);
+      setSavedMsg('এই কোডের বাজেট সংরক্ষিত — বিল/নোট/মঞ্জুরীতে দেখা যাবে');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'বাজেট সংরক্ষণ ব্যর্থ');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -551,18 +740,20 @@ export default function Form21Page() {
   }
 
   function buildPayload() {
-    const declared = parseTakaPaisa(declaredGrossText);
     const allocOv = parseTakaPaisa(allocationOverrideText);
     const prevOv = parseTakaPaisa(previousOverrideText);
+    const apiBillNo = nextBillNoRef.current || `DRAFT-${Date.now()}`;
+    const apiBillDate = toEnglishDigits(todayBn());
+    const apiRows = serviceRowsForApi();
     return {
-      operational_code: operationalCode.trim(),
+      operational_code: opCodeDigits(operationalCode),
       economic_code_id: ecoId,
-      bill_no: billNo.trim(),
-      bill_date: toEnglishDigits(billDate.trim()),
-      voucher_no: voucherNo.trim() || undefined,
-      token_no: tokenNo.trim() || undefined,
-      tin: tin.trim() || undefined,
-      bin: bin.trim() || undefined,
+      bill_no: apiBillNo,
+      bill_date: apiBillDate,
+      voucher_no: undefined,
+      token_no: undefined,
+      tin: undefined,
+      bin: undefined,
       purpose_bn: purpose.trim() || undefined,
       office_name_bn: officeName.trim() || undefined,
       office_address_bn: officeAddress.trim() || undefined,
@@ -570,19 +761,17 @@ export default function Form21Page() {
       project_name_bn: projectName.trim() || undefined,
       ddo_name_bn: ddoName.trim() || undefined,
       ddo_designation_bn: ddoDesignation.trim() || undefined,
-      cheque_payee_bn: chequePayee.trim() || undefined,
-      controlling_officer_designation_bn: controllingOfficer.trim() || undefined,
-      receiving_officer_designation_bn: receivingOfficer.trim() || undefined,
-      declared_gross_paisa: declared != null && declared > 0 ? declared : undefined,
+      declared_gross_paisa: runningTotalPaisa > 0 ? runningTotalPaisa : undefined,
       rate_overrides: buildRateOverrides(),
-      allocation_override_paisa:
-        allocOv != null && selectedEco && allocOv !== selectedEco.allocation_paisa ? allocOv : undefined,
+      allocation_override_paisa: allocOv != null ? allocOv : undefined,
       previous_cumulative_override_paisa: prevOv != null ? prevOv : undefined,
       remember_budget: rememberBudget,
-      rows: rows.map((r) => ({
-        subhead_id: r.subhead_id,
-        description_bn: r.description_bn.trim(),
-        amount_paisa: parseTakaPaisa(r.amount_text) ?? 0,
+      rows: apiRows.map((r) => ({
+        description_bn: r.description_bn,
+        row_date: r.row_date,
+        quantity: r.quantity,
+        amount_paisa: r.amount_paisa,
+        extras: Object.keys(r.extras).length ? r.extras : undefined,
       })),
       clause_ticks: clauseTicks,
       status: 'draft' as const,
@@ -590,12 +779,12 @@ export default function Form21Page() {
   }
 
   const runPreview = useCallback(async () => {
-    if (!operationalCode.trim() || !ecoId) {
+    if (opCodeDigits(operationalCode).length < 4 || !ecoId) {
       setPreview(null);
       return null;
     }
-    const validRows = rows.filter((r) => r.subhead_id && (parseTakaPaisa(r.amount_text) ?? 0) > 0);
-    if (validRows.length === 0) {
+    const apiRows = serviceRowsForApi();
+    if (apiRows.length === 0) {
       setPreview(null);
       return null;
     }
@@ -604,11 +793,7 @@ export default function Form21Page() {
         method: 'POST',
         body: JSON.stringify({
           ...buildPayload(),
-          rows: validRows.map((r) => ({
-            subhead_id: r.subhead_id,
-            description_bn: r.description_bn.trim(),
-            amount_paisa: parseTakaPaisa(r.amount_text) ?? 0,
-          })),
+          rows: apiRows,
         }),
       });
       setPreview(res.data);
@@ -620,12 +805,6 @@ export default function Form21Page() {
   }, [
     operationalCode,
     ecoId,
-    billNo,
-    billDate,
-    voucherNo,
-    tokenNo,
-    tin,
-    bin,
     purpose,
     officeName,
     officeAddress,
@@ -633,15 +812,17 @@ export default function Form21Page() {
     projectName,
     ddoName,
     ddoDesignation,
-    chequePayee,
-    controllingOfficer,
-    receivingOfficer,
-    declaredGrossText,
     rateOverridePct,
     allocationOverrideText,
     previousOverrideText,
     rememberBudget,
-    rows,
+    serviceRows,
+    serviceCols,
+    amountColId,
+    dateColId,
+    descColId,
+    qtyColId,
+    runningTotalPaisa,
     clauseTicks,
     activeRules,
     selectedEco,
@@ -659,22 +840,22 @@ export default function Form21Page() {
 
   function validateForSave(asFinal: boolean): boolean {
     const errs: Record<string, string> = {};
-    if (!operationalCode.trim()) errs.operationalCode = 'অপারেশন কোড লিখুন';
+    const codeLen = opCodeDigits(operationalCode).length;
+    if (codeLen < 4 || codeLen > 13) {
+      errs.operationalCode = 'অপারেশন কোড ৪–১৩ ডিজিট হতে হবে';
+    }
     if (!officeName.trim()) errs.officeName = 'কার্যালয়ের নাম আবশ্যক';
     if (!ecoId) errs.ecoId = 'অর্থনৈতিক কোড নির্বাচন করুন';
-    if (!billNo.trim()) errs.billNo = 'বিল নং আবশ্যক';
-    if (!billDate.trim()) errs.billDate = 'তারিখ আবশ্যক';
-    if (rows.length === 0) errs.rows = 'কমপক্ষে একটি ব্যয় সারি যোগ করুন';
-    rows.forEach((r, i) => {
-      if (!r.subhead_id) errs[`row_${i}_sub`] = 'উপখাত নির্বাচন করুন';
-      const p = parseTakaPaisa(r.amount_text);
-      if (p == null || p <= 0) errs[`row_${i}_amt`] = 'সঠিক টাকার পরিমাণ লিখুন';
-    });
-    if (declaredMismatch) {
-      errs.declaredGross = `ঘোষিত মোট (${formatMoneyInput(declaredGrossPaisa!)}) ও ভাউচার যোগফল (${formatMoneyInput(runningTotalPaisa)}) মিলছে না`;
+    if (ecoId && !budgetReady && parseTakaPaisa(allocationOverrideText) == null) {
+      errs.allocation = 'প্রথমবার এই কোডের মোট বরাদ্দ সেট করুন';
     }
+    const apiRows = serviceRowsForApi();
+    if (apiRows.length === 0) errs.rows = 'সার্ভিস টেবিলে কমপক্ষে একটি সারি (টাকা সহ) দিন';
+    apiRows.forEach((r, i) => {
+      if (!r.description_bn.trim()) errs[`row_${i}_desc`] = 'বিবরণ লিখুন';
+    });
     if (asFinal) {
-      for (const c of clauses) {
+      for (const c of FORM21_OFFICIAL_CLAUSES) {
         if (!clauseTicks[c.key]) errs[`clause_${c.key}`] = 'এই ধারায় টিক দিন';
       }
     }
@@ -683,6 +864,11 @@ export default function Form21Page() {
   }
 
   async function save(asFinal: boolean) {
+    if (!hasSavedSetup || !setupReady) {
+      setSetupModalOpen(true);
+      setError('আগে কমন সেটআপ মডালে সংরক্ষণ করুন');
+      return;
+    }
     if (!validateForSave(asFinal)) {
       setError('প্রয়োজনীয় ক্ষেত্র পূরণ করুন');
       return;
@@ -691,12 +877,6 @@ export default function Form21Page() {
     setError('');
     setSavedMsg('');
     try {
-      if (operationalCode.trim() && officeName.trim()) {
-        await apiFetch('/form21/user-setup', {
-          method: 'PUT',
-          body: JSON.stringify(buildUserSetupBody()),
-        });
-      }
       const path = asFinal ? '/form21/bills/finalize' : '/form21/bills/draft';
       const res = await apiFetch<{ data: { id: string; bill_no: string; status: string } }>(path, {
         method: 'POST',
@@ -714,9 +894,12 @@ export default function Form21Page() {
           const prev = parseTakaPaisa(previousOverrideText) ?? eco.opening_spent_paisa ?? 0;
           setEcoCodes((list) =>
             list.map((e) =>
-              e.id === ecoId ? { ...e, allocation_paisa: alloc, opening_spent_paisa: prev } : e,
+              e.id === ecoId
+                ? { ...e, allocation_paisa: alloc, opening_spent_paisa: prev, has_user_budget: true }
+                : e,
             ),
           );
+          setBudgetOpen(false);
         }
       }
     } catch (e) {
@@ -728,20 +911,20 @@ export default function Form21Page() {
 
   const displayBill: Form21DisplayBill = useMemo(() => {
     const eco = preview?.economic ?? selectedEco;
-    const clauseList: Form21DisplayClause[] = clauses.map((c) => ({
+    const clauseList: Form21DisplayClause[] = FORM21_OFFICIAL_CLAUSES.map((c) => ({
       key: c.key,
       text_bn: c.text_bn,
       ticked: Boolean(clauseTicks[c.key]),
     }));
     const base = {
-      bill_no: billNo,
-      bill_date: billDate,
-      voucher_no: voucherNo,
-      token_no: tokenNo,
-      tin,
-      bin,
+      bill_no: '',
+      bill_date: '',
+      voucher_no: '',
+      token_no: '',
+      tin: '',
+      bin: '',
       purpose_bn: purpose,
-      operational_code: operationalCode.trim(),
+      operational_code: opCodeDigits(operationalCode),
       office_name_bn: officeName || '',
       office_address_bn: officeAddress || undefined,
       ministry_bn: ministry || undefined,
@@ -749,10 +932,8 @@ export default function Form21Page() {
       ddo_name_bn: ddoName || undefined,
       ddo_designation_bn: ddoDesignation || undefined,
       ddo_office_code: ddoOfficeCode || undefined,
-      cheque_payee_bn: chequePayee || undefined,
-      controlling_officer_designation_bn: controllingOfficer || undefined,
-      receiving_officer_designation_bn: receivingOfficer || undefined,
       sanction_sender_bn: sanctionSender,
+      sanction_sender_address_bn: sanctionSenderAddr,
       sanction_recipient_bn: sanctionRecipient,
       sanction_recipient_address_bn: sanctionRecipientAddr,
       economic_code: eco?.code ?? '',
@@ -767,6 +948,8 @@ export default function Form21Page() {
         rows: preview.rows.map((r) => ({
           subhead_name_bn: r.subhead_name_bn,
           description_bn: r.description_bn,
+          row_date: r.row_date,
+          quantity: r.quantity,
           vat_tag: r.vat_tag,
           amount_paisa: r.amount_paisa,
         })),
@@ -783,23 +966,23 @@ export default function Form21Page() {
         total_deductions_paisa: preview.totalDeductionsPaisa,
         net_payable_paisa: preview.netPayablePaisa,
         amount_words_bn: preview.amount_words_bn,
-        allocation_paisa: eco?.allocation_paisa ?? 0,
+        allocation_paisa: effectiveAllocationPaisa || eco?.allocation_paisa || 0,
         previous_cumulative_paisa: preview.budget.previousCumulativePaisa,
         new_cumulative_paisa: preview.budget.newCumulativePaisa,
         remaining_paisa: preview.budget.remainingPaisa,
       };
     }
+    const prevCum = effectivePreviousPaisa;
+    const alloc = effectiveAllocationPaisa;
     return {
       ...base,
-      rows: rows.map((r) => {
-        const sh = activeSubheads.find((s) => s.id === r.subhead_id);
-        return {
-          subhead_name_bn: sh?.name_bn ?? '',
-          description_bn: r.description_bn,
-          vat_tag: sh?.vat_tag,
-          amount_paisa: parseTakaPaisa(r.amount_text) ?? 0,
-        };
-      }),
+      rows: serviceRowsForApi().map((r) => ({
+        subhead_name_bn: '',
+        description_bn: r.description_bn,
+        row_date: r.row_date,
+        quantity: r.quantity,
+        amount_paisa: r.amount_paisa,
+      })),
       deductions: [],
       gross_paisa: runningTotalPaisa,
       exclusive_vat_paisa: 0,
@@ -807,22 +990,17 @@ export default function Form21Page() {
       total_deductions_paisa: 0,
       net_payable_paisa: runningTotalPaisa,
       amount_words_bn: takaPaisaInWordsBn(runningTotalPaisa),
-      allocation_paisa: selectedEco?.allocation_paisa ?? 0,
-      previous_cumulative_paisa: 0,
-      new_cumulative_paisa: runningTotalPaisa,
-      remaining_paisa: (selectedEco?.allocation_paisa ?? 0) - runningTotalPaisa,
+      allocation_paisa: alloc,
+      previous_cumulative_paisa: prevCum,
+      new_cumulative_paisa: prevCum + runningTotalPaisa,
+      remaining_paisa: alloc - prevCum - runningTotalPaisa,
     };
   }, [
     preview,
     selectedEco,
-    clauses,
+    effectiveAllocationPaisa,
+    effectivePreviousPaisa,
     clauseTicks,
-    billNo,
-    billDate,
-    voucherNo,
-    tokenNo,
-    tin,
-    bin,
     purpose,
     operationalCode,
     officeName,
@@ -832,14 +1010,16 @@ export default function Form21Page() {
     ddoName,
     ddoDesignation,
     ddoOfficeCode,
-    chequePayee,
-    controllingOfficer,
-    receivingOfficer,
+    sanctionSenderAddr,
     sanctionSender,
     sanctionRecipient,
     sanctionRecipientAddr,
-    rows,
-    activeSubheads,
+    serviceRows,
+    serviceCols,
+    amountColId,
+    dateColId,
+    descColId,
+    qtyColId,
     runningTotalPaisa,
   ]);
 
@@ -895,7 +1075,15 @@ export default function Form21Page() {
     setDocTab(tab);
     requestAnimationFrame(() => {
       const anchor =
-        tab === 'bill1' ? 'bill-p1' : tab === 'bill2' ? 'bill-p2' : tab === 'note' ? 'note' : 'sanction';
+        tab === 'bill1'
+          ? 'bill-p1'
+          : tab === 'bill2'
+            ? 'bill-p2'
+            : tab === 'summary'
+              ? 'summary'
+              : tab === 'note'
+                ? 'note'
+                : 'sanction';
       const target = sheetRef.current?.querySelector<HTMLElement>(`[data-lpc-anchor="${anchor}"]`);
       if (target) scrollIntoSheet(target);
     });
@@ -907,17 +1095,17 @@ export default function Form21Page() {
       setError('প্রিন্ট শীট পাওয়া যায়নি');
       return;
     }
-    const roots = (['form', 'note', 'sanction'] as const)
+    const roots = (['form', 'summary', 'note', 'sanction'] as const)
       .map((key) => host.querySelector<HTMLElement>(`[data-form21-doc="${key}"] .salary-tr-form`))
       .filter((el): el is HTMLElement => Boolean(el));
-    if (roots.length < 3) {
-      setError('বিল, নোট ও মঞ্জুরী শীট পাওয়া যায়নি');
+    if (roots.length < 4) {
+      setError('বিল, সামারী, নোট ও মঞ্জুরী শীট পাওয়া যায়নি');
       return;
     }
     setBusy(true);
     setError('');
     try {
-      await downloadFormPdfFromRoots(roots, 'ফরম-২১-বিল-নোট-মঞ্জুরী.pdf');
+      await downloadFormPdfFromRoots(roots, 'ফরম-২১-বিল-সামারী-নোট-মঞ্জুরী.pdf');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'PDF তৈরি ব্যর্থ');
     } finally {
@@ -937,37 +1125,34 @@ export default function Form21Page() {
         setError('CSV-তে হেডারসহ কমপক্ষে একটি সারি থাকতে হবে');
         return;
       }
-      const next: ExpenseRow[] = [];
+      const next: ServiceRow[] = [];
       for (const line of lines.slice(1)) {
         const parts = line.split(',').map((p) => p.replace(/^"|"$/g, '').trim());
-        const name = parts[0] ?? '';
-        const desc = parts[1] ?? '';
-        const amount = parts[2] ?? '';
-        const sh = activeSubheads.find((s) => s.name_bn === name || s.name_bn.includes(name));
-        next.push({
-          subhead_id: sh?.id ?? '',
-          description_bn: desc,
-          amount_text: amount ? toBanglaDigits(amount) : '',
-        });
+        const row = emptyServiceRow(serviceCols);
+        row.values[dateColId] = parts[0] ? toBanglaDigits(parts[0]) : '';
+        row.values[descColId] = parts[1] ?? '';
+        row.values[qtyColId] = parts[2] ? toBanglaDigits(parts[2]) : '';
+        row.values[amountColId] = parts[3] ? toBanglaDigits(parts[3]) : '';
+        next.push(row);
       }
-      if (next.length) setRows(next);
+      if (next.length) setServiceRows(next);
     };
     reader.readAsText(file);
   }
 
   function downloadCsvTemplate() {
-    const sample = activeSubheads[0]?.name_bn ?? 'সম্মানী';
-    const csv = `subhead_name_bn,description_bn,amount\n${sample},উদাহরণ,20000.00\n`;
+    const csv = `date,description,quantity,amount\n01-01-2025,উদাহরণ সেবা,1,20000.00\n`;
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'form21-expense-template.csv';
+    a.download = 'form21-service-table-template.csv';
     a.click();
     URL.revokeObjectURL(url);
   }
 
   const showBillBlocks = docTab === 'bill1' || docTab === 'bill2';
+  const showSummaryBlocks = docTab === 'summary';
   const showNoteBlocks = docTab === 'note';
   const showSanctionBlocks = docTab === 'sanction';
 
@@ -1009,7 +1194,7 @@ export default function Form21Page() {
                 onClick={() => void download()}
               >
                 <Download className="h-4 w-4" />
-                {busy ? 'Preparing PDF…' : 'Download all (বিল+নোট+মঞ্জুরী)'}
+                {busy ? 'Preparing PDF…' : 'Download all (বিল+সামারী+নোট+মঞ্জুরী)'}
               </Button>
             </div>
           )}
@@ -1028,7 +1213,7 @@ export default function Form21Page() {
               onClick={() => void download()}
             >
               <Download className="h-4 w-4" />
-              {busy ? 'Preparing PDF…' : 'Download all (বিল+নোট+মঞ্জুরী)'}
+              {busy ? 'Preparing PDF…' : 'Download all (বিল+সামারী+নোট+মঞ্জুরী)'}
             </Button>
           </div>
         ) : null}
@@ -1040,7 +1225,7 @@ export default function Form21Page() {
           onKeyDown={onFormKeyDown}
           onFocus={onFormFocus}
         >
-          <div className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-5">
             {DOC_TABS.map((tab) => (
               <button
                 key={tab.id}
@@ -1058,111 +1243,37 @@ export default function Form21Page() {
           </div>
 
           <div className="lpc-blocks mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
-            {showBillBlocks || showNoteBlocks || showSanctionBlocks ? (
+            {showBillBlocks || showSummaryBlocks || showNoteBlocks || showSanctionBlocks ? (
               <>
-                <Block
-                  title={
-                    setupReady
-                      ? `কমন সেটআপ (বিল · নোট · মঞ্জুরী) — ${officeName}`
-                      : 'কমন সেটআপ — বিল, নোট ও মঞ্জুরীর জন্য একবার'
-                  }
-                  anchor="opcode"
-                  onOpen={scrollAnchor}
-                  open={setupOpen}
-                  onOpenChange={setSetupOpen}
-                >
-                  <p className="lpc-hint lpc-span">
-                    একবার পূরণ করুন — বিল ফরম, নোট ও মঞ্জুরী শীট একই তথ্য ব্যবহার করে। আলাদা করে আর লিখতে হবে না।
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#d7e4ee] bg-[#f7fbff] px-3 py-2">
+                  <p className="text-xs text-slate-600">
+                    {hasSavedSetup && setupReady
+                      ? `সংরক্ষিত সেটআপ: কোড ${toBanglaDigits(operationalCode)} · ${officeName}${
+                          sanctionSender ? ` · প্রেরক ${sanctionSender}` : ''
+                        }${sanctionRecipient ? ` · প্রাপক ${sanctionRecipient}` : ''}`
+                      : 'কমন সেটআপ এখনো সংরক্ষিত নয় — মডাল থেকে একবার পূরণ করুন।'}
                   </p>
-                  <Field
-                    label="অপারেশন কোড"
-                    spot="opcode"
-                    value={operationalCode}
-                    onChange={setOperationalCode}
-                  />
-                  {fieldErrors.operationalCode ? (
-                    <p className="lpc-hint">{fieldErrors.operationalCode}</p>
-                  ) : null}
-                  <Field wide label="দপ্তর / কার্যালয়" spot="office" value={officeName} onChange={setOfficeName} />
-                  {fieldErrors.officeName ? <p className="lpc-hint lpc-span">{fieldErrors.officeName}</p> : null}
-                  <Field wide label="ঠিকানা" spot="address" value={officeAddress} onChange={setOfficeAddress} />
-                  <Field wide label="মন্ত্রণালয় / বিভাগ" spot="ministry" value={ministry} onChange={setMinistry} />
-                  <Field wide label="প্রকল্প / অফিসের নাম" spot="project" value={projectName} onChange={setProjectName} />
-                  <Field label="ডিডিও নম্বর" spot="ddoCode" value={ddoOfficeCode} onChange={setDdoOfficeCode} />
-                  <Field label="ডিডিও নাম" spot="ddoName" value={ddoName} onChange={setDdoName} />
-                  <Field
-                    label="ডিডিও পদবি"
-                    spot="ddoDesignation"
-                    value={ddoDesignation}
-                    onChange={setDdoDesignation}
-                  />
-                  <Field wide label="চেক প্রাপক" spot="chequePayee" value={chequePayee} onChange={setChequePayee} />
-                  <Field
-                    wide
-                    label="নিয়ন্ত্রণকারী কর্মকর্তা (পদবি)"
-                    spot="controlling"
-                    value={controllingOfficer}
-                    onChange={setControllingOfficer}
-                  />
-                  <Field
-                    wide
-                    label="গ্রহণকারী (পদবি)"
-                    spot="receiving"
-                    value={receivingOfficer}
-                    onChange={setReceivingOfficer}
-                  />
-                  <Field
-                    wide
-                    label="মঞ্জুরী প্রেরক"
-                    spot="sender"
-                    value={sanctionSender}
-                    onChange={setSanctionSender}
-                  />
-                  <Field
-                    wide
-                    label="মঞ্জুরী প্রাপক"
-                    spot="recipient"
-                    value={sanctionRecipient}
-                    onChange={setSanctionRecipient}
-                  />
-                  <Field
-                    wide
-                    label="প্রাপকের ঠিকানা"
-                    spot="recipientAddr"
-                    value={sanctionRecipientAddr}
-                    onChange={setSanctionRecipientAddr}
-                  />
-                  <Field
-                    wide
-                    label="বিষয় / উদ্দেশ্য (বিল ও নোট)"
-                    spot="purpose"
-                    value={purpose}
-                    onChange={setPurpose}
-                  />
-                  <div className="lpc-span flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => void persistSetupFields()}
-                    >
-                      সেটআপ সংরক্ষণ ও গুটাও
-                    </Button>
-                  </div>
-                </Block>
-
-                {setupReady && !setupOpen ? (
-                  <p className="mb-2 rounded-md border border-[#d7e4ee] bg-[#f7fbff] px-3 py-2 text-xs text-slate-600">
-                    সেটআপ চলছে: কোড {toBanglaDigits(operationalCode)} · {officeName}
-                    {sanctionSender ? ` · প্রেরক ${sanctionSender}` : ''}
-                    {sanctionRecipient ? ` · প্রাপক ${sanctionRecipient}` : ''} — বিল/নোট/মঞ্জুরীতে একই।
-                  </p>
-                ) : null}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setSetupError('');
+                      setSetupModalOpen(true);
+                    }}
+                  >
+                    {hasSavedSetup ? 'সেটআপ হালনাগাদ' : 'সেটআপ পূরণ'}
+                  </Button>
+                </div>
 
                 {docTab === 'bill1' || docTab === 'bill2' ? (
                   <>
-                    <Block title="বিল — অর্থনৈতিক কোড, মোট টাকা ও ভাউচার" anchor="eco" onOpen={scrollAnchor} open>
+                    <Block
+                      title="বিল এলাকা — অর্থনৈতিক কোড ও সার্ভিস টেবিল"
+                      anchor="eco"
+                      onOpen={scrollAnchor}
+                      open
+                    >
                       <Field
                         wide
                         label="অর্থনৈতিক কোড"
@@ -1171,40 +1282,24 @@ export default function Form21Page() {
                         value={ecoId}
                         options={ecoCodes.map((e) => ({
                           value: e.id,
-                          label: `${toBanglaDigits(e.code)} — ${e.name_bn}`,
+                          label: `${toBanglaDigits(e.code)} — ${e.name_bn}${e.has_user_budget ? ' ✓' : ''}`,
                         }))}
                         onChange={(v) => applyEco(ecoCodes.find((e) => e.id === v))}
                       />
                       {fieldErrors.ecoId ? <p className="lpc-hint lpc-span">{fieldErrors.ecoId}</p> : null}
-                      {selectedEco ? (
+                      {selectedEco && budgetReady ? (
                         <div className="lpc-span space-y-1 text-sm text-slate-700">
                           <p>
-                            {selectedEco.head_type_bn || 'খাত'} · বরাদ্দ {moneyBn(selectedEco.allocation_paisa)}
-                            {hasPriorSpend ? (
-                              <>
-                                {' '}
-                                · পূর্ব খরচ অটো {moneyBn(selectedEco.opening_spent_paisa ?? 0)}
-                              </>
-                            ) : null}
+                            {selectedEco.head_type_bn || 'খাত'} · বরাদ্দ {moneyBn(effectiveAllocationPaisa)}
+                            {' · '}পূর্ব খরচ {moneyBn(effectivePreviousPaisa)} (সংরক্ষিত — ফরম/নোট/মঞ্জুরীতে
+                            দেখাবে)
                           </p>
                         </div>
-                      ) : null}
-                      <Field
-                        label="মোট টাকা"
-                        spot="declaredGross"
-                        value={declaredGrossText}
-                        onChange={setDeclaredGrossText}
-                      />
-                      <p className="lpc-hint lpc-span">
-                        মোট টাকা দিয়ে ভাউচার যোগ করুন — যোগফল মিললেই হিসাব অটো চলবে।
-                      </p>
-                      {fieldErrors.declaredGross || declaredMismatch ? (
-                        <p className="lpc-hint lpc-span text-rose-700">
-                          {fieldErrors.declaredGross ||
-                            `মোট (${formatMoneyInput(declaredGrossPaisa!)}) ≠ ভাউচার (${formatMoneyInput(runningTotalPaisa)})`}
+                      ) : selectedEco && !budgetReady ? (
+                        <p className="lpc-hint lpc-span text-amber-800">
+                          এই কোডে প্রথমবার বাজেট সেট করুন — নিচের বাজেট ব্লক খোলা আছে।
                         </p>
                       ) : null}
-
                       <div className="lpc-span flex flex-wrap gap-2 border-t border-[#d7e4ee] pt-3">
                         <Button type="button" variant="outline" size="sm" onClick={downloadCsvTemplate}>
                           <Download className="h-4 w-4" /> CSV টেমপ্লেট
@@ -1223,87 +1318,115 @@ export default function Form21Page() {
                             }}
                           />
                         </label>
+                        <Button type="button" variant="outline" size="sm" onClick={() => setColsOpen((o) => !o)}>
+                          কলাম সম্পাদনা
+                        </Button>
                       </div>
-                      {fieldErrors.rows ? <p className="lpc-hint lpc-span">{fieldErrors.rows}</p> : null}
-                      {rows.map((row, i) => {
-                        const sh = activeSubheads.find((s) => s.id === row.subhead_id);
-                        return (
-                          <div key={i} className="lpc-span rounded-lg border border-[#d7e4ee] p-2">
-                            <div className="lpc-grid">
-                              <Field
-                                wide
-                                label={`উপখাত / ভাউচার ${toBanglaDigits(i + 1)}`}
-                                spot={`row-${i}`}
-                                kind="select"
-                                value={row.subhead_id}
-                                options={activeSubheads.map((s) => ({ value: s.id, label: s.name_bn }))}
-                                onChange={(v) => {
-                                  const next = [...rows];
-                                  next[i] = { ...row, subhead_id: v };
-                                  setRows(next);
-                                }}
-                              />
-                              {fieldErrors[`row_${i}_sub`] ? (
-                                <p className="lpc-hint lpc-span">{fieldErrors[`row_${i}_sub`]}</p>
-                              ) : null}
-                              <Field
-                                wide
-                                label="বিবরণ"
-                                spot={`row-${i}`}
-                                value={row.description_bn}
-                                onChange={(v) => {
-                                  const next = [...rows];
-                                  next[i] = { ...row, description_bn: v };
-                                  setRows(next);
-                                }}
-                              />
-                              <Field
-                                label="টাকা"
-                                spot={`amt-${i}`}
-                                value={row.amount_text}
-                                onChange={(v) => {
-                                  const next = [...rows];
-                                  next[i] = { ...row, amount_text: v };
-                                  setRows(next);
-                                }}
-                              />
-                              <div className="flex items-end gap-2">
-                                {sh ? (
-                                  <span className="pb-2 text-xs text-slate-500">
-                                    ভ্যাট: {sh.vat_tag === 'applicable' ? 'প্রযোজ্য' : 'নয়'}
-                                  </span>
+
+                      {colsOpen ? (
+                        <div className="lpc-span space-y-2 rounded-md border border-[#d7e4ee] bg-[#f7fbff] p-3 text-sm">
+                          <p className="font-medium text-slate-700">সার্ভিস টেবিল কলাম</p>
+                          <ul className="space-y-1">
+                            {serviceCols.map((c) => (
+                              <li key={c.id} className="flex items-center justify-between gap-2">
+                                <span>
+                                  {c.label}
+                                  {!c.removable ? <span className="ml-2 text-xs text-slate-500">(স্থায়ী)</span> : null}
+                                </span>
+                                {c.removable ? (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="text-rose-700"
+                                    onClick={() => removeServiceColumn(c.id)}
+                                  >
+                                    বাদ
+                                  </Button>
                                 ) : null}
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  className="text-rose-700"
-                                  disabled={rows.length <= 1}
-                                  onClick={() => setRows(rows.filter((_, j) => j !== i))}
-                                  aria-label="সারি মুছুন"
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </Button>
-                              </div>
-                              {fieldErrors[`row_${i}_amt`] ? (
-                                <p className="lpc-hint">{fieldErrors[`row_${i}_amt`]}</p>
-                              ) : null}
-                            </div>
+                              </li>
+                            ))}
+                          </ul>
+                          <div className="flex flex-wrap items-end gap-2">
+                            <label className="flex-1 text-xs">
+                              নতুন কলামের নাম
+                              <input
+                                className="lpc-field-control mt-1 w-full"
+                                value={newColLabel}
+                                onChange={(e) => setNewColLabel(e.target.value)}
+                                placeholder="যেমন: ইউনিট"
+                              />
+                            </label>
+                            <Button type="button" variant="outline" size="sm" onClick={addServiceColumn}>
+                              <Plus className="h-4 w-4" /> কলাম যুক্ত
+                            </Button>
                           </div>
-                        );
-                      })}
+                        </div>
+                      ) : null}
+
+                      {fieldErrors.rows ? <p className="lpc-hint lpc-span">{fieldErrors.rows}</p> : null}
+
+                      <div className="lpc-span overflow-x-auto rounded-lg border border-[#d7e4ee]">
+                        <table className="w-full min-w-[520px] border-collapse text-sm">
+                          <thead>
+                            <tr className="bg-[#f0f6fb] text-left">
+                              {serviceCols.map((c) => (
+                                <th key={c.id} className="border-b border-[#d7e4ee] px-2 py-2 font-semibold">
+                                  {c.label}
+                                </th>
+                              ))}
+                              <th className="w-10 border-b border-[#d7e4ee] px-2 py-2" />
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {serviceRows.map((row, i) => (
+                              <tr key={row.id}>
+                                {serviceCols.map((c) => (
+                                  <td key={c.id} className="border-b border-[#e8eef4] px-1 py-1 align-top">
+                                    {c.kind === 'serial' ? (
+                                      <span className="block px-2 py-2 font-medium">{toBanglaDigits(i + 1)}</span>
+                                    ) : (
+                                      <input
+                                        className="lpc-field-control w-full"
+                                        data-lpc-spot={c.kind === 'money' ? `amt-${i}` : `row-${i}`}
+                                        value={row.values[c.id] ?? ''}
+                                        onChange={(e) => setServiceCell(row.id, c.id, e.target.value)}
+                                        placeholder={c.label}
+                                      />
+                                    )}
+                                  </td>
+                                ))}
+                                <td className="border-b border-[#e8eef4] px-1 py-1">
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="text-rose-700"
+                                    disabled={serviceRows.length <= 1}
+                                    onClick={() => setServiceRows((list) => list.filter((r) => r.id !== row.id))}
+                                    aria-label="সারি মুছুন"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+
                       <div className="lpc-span flex flex-wrap items-center justify-between gap-2">
-                        <Button type="button" variant="outline" size="sm" onClick={() => setRows([...rows, emptyRow()])}>
-                          <Plus className="h-4 w-4" /> ভাউচার যোগ
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setServiceRows((list) => [...list, emptyServiceRow(serviceCols)])}
+                        >
+                          <Plus className="h-4 w-4" /> সারি যোগ
                         </Button>
                         <div className="text-right text-sm">
-                          <p className="font-semibold">ভাউচার যোগফল: {formatMoneyInput(runningTotalPaisa)} টাকা</p>
-                          {declaredGrossPaisa != null && declaredGrossPaisa > 0 ? (
-                            <p className={declaredMismatch ? 'text-rose-700' : 'text-emerald-700'}>
-                              মোট: {formatMoneyInput(declaredGrossPaisa)}
-                              {declaredMismatch ? ' — মিলছে না' : ' — মিলেছে'}
-                            </p>
-                          ) : null}
+                          <p className="font-semibold">মোট টাকা (অংকে): {formatMoneyInput(runningTotalPaisa)} টাকা</p>
+                          <p className="text-slate-600">মোট (কথায়): {takaPaisaInWordsBn(runningTotalPaisa)}</p>
                         </div>
                       </div>
 
@@ -1330,6 +1453,90 @@ export default function Form21Page() {
                             </p>
                           ) : null}
                         </div>
+                      ) : null}
+                    </Block>
+
+                    {budgetReady && !budgetOpen && ecoId ? (
+                      <p className="mb-2 rounded-md border border-[#d7e4ee] bg-[#f7fbff] px-3 py-2 text-xs text-slate-600">
+                        সংরক্ষিত বাজেট: বরাদ্দ {moneyBn(effectiveAllocationPaisa)} · পূর্ব{' '}
+                        {moneyBn(effectivePreviousPaisa)}
+                        {preview?.budget
+                          ? ` · এই বিল ${moneyBn(preview.budget.thisBillPayablePaisa)} · অবশিষ্ট ${moneyBn(preview.budget.remainingPaisa)}`
+                          : ''}{' '}
+                        — হালনাগাদ করতে বাজেট ব্লক খুলুন।
+                      </p>
+                    ) : null}
+
+                    <Block
+                      title={
+                        budgetReady
+                          ? 'সংরক্ষিত বাজেট — হালনাগাদ করতে খুলুন'
+                          : 'বাজেট (প্রথমবার) — বরাদ্দ ও পূর্ব খরচ'
+                      }
+                      anchor="budget"
+                      onOpen={scrollAnchor}
+                      open={budgetOpen || Boolean(ecoId && !budgetReady)}
+                      onOpenChange={setBudgetOpen}
+                    >
+                      <p className="lpc-hint lpc-span">
+                        প্রতি কোডে একবার সেট করুন — Form 21, নোট ও মঞ্জুরীতে একই বরাদ্দ/পূর্ব খরচ দেখাবে। পরের
+                        বিলে আর লিখতে হবে না।
+                      </p>
+                      <Field
+                        label="মোট বরাদ্দ"
+                        spot="allocation"
+                        value={allocationOverrideText}
+                        onChange={setAllocationOverrideText}
+                      />
+                      {fieldErrors.allocation ? (
+                        <p className="lpc-hint text-rose-700">{fieldErrors.allocation}</p>
+                      ) : null}
+                      <Field
+                        label="পূর্ববর্তী ক্রমপুঞ্জ"
+                        spot="prevCum"
+                        value={previousOverrideText}
+                        onChange={setPreviousOverrideText}
+                      />
+                      <label className="lpc-span flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={rememberBudget}
+                          onChange={(e) => setRememberBudget(e.target.checked)}
+                        />
+                        চূড়ান্তকরণের পরও বাজেট মনে রাখুন
+                      </label>
+                      <div className="lpc-span flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={busy || !ecoId}
+                          onClick={() => void persistBudgetFields()}
+                        >
+                          বাজেট সংরক্ষণ ও গুটাও
+                        </Button>
+                      </div>
+                      {preview?.budget ? (
+                        <>
+                          <Field
+                            label="এই বিল (প্রদেয়)"
+                            kind="locked"
+                            value={moneyBn(preview.budget.thisBillPayablePaisa)}
+                            onChange={() => undefined}
+                          />
+                          <Field
+                            label="নতুন ক্রমপুঞ্জ"
+                            kind="locked"
+                            value={moneyBn(preview.budget.newCumulativePaisa)}
+                            onChange={() => undefined}
+                          />
+                          <Field
+                            label="অবশিষ্ট"
+                            kind="locked"
+                            value={moneyBn(preview.budget.remainingPaisa)}
+                            onChange={() => undefined}
+                          />
+                        </>
                       ) : null}
                     </Block>
 
@@ -1391,93 +1598,19 @@ export default function Form21Page() {
                     </Block>
 
                     <Block
-                      title="ঐচ্ছিক — বিল নং, টোকেন, টিআইএন…"
-                      anchor="header"
-                      onOpen={scrollAnchor}
-                      open={extrasOpen}
-                      onOpenChange={setExtrasOpen}
-                    >
-                      <Field label="বিল নং" spot="billNo" value={billNo} onChange={setBillNo} />
-                      <Field label="তারিখ" spot="billDate" value={billDate} onChange={setBillDate} />
-                      {fieldErrors.billNo ? <p className="lpc-hint">{fieldErrors.billNo}</p> : null}
-                      {fieldErrors.billDate ? <p className="lpc-hint">{fieldErrors.billDate}</p> : null}
-                      <Field label="ভাউচার নং" spot="voucher" value={voucherNo} onChange={setVoucherNo} />
-                      <Field label="টোকেন নং" spot="token" value={tokenNo} onChange={setTokenNo} />
-                      <Field label="টিআইএন" spot="tin" value={tin} onChange={setTin} />
-                      <Field label="বিআইএন" spot="bin" value={bin} onChange={setBin} />
-                    </Block>
-
-                    <Block
-                      title={
-                        hasPriorSpend
-                          ? 'আপনার বাজেট (এই অর্থনৈতিক কোড) — মনে রাখা আছে'
-                          : 'আপনার বাজেট — বরাদ্দ ও পূর্ব খরচ (প্রতি কোড)'
-                      }
-                      anchor="budget"
-                      onOpen={scrollAnchor}
-                      open={budgetOpen || Boolean(ecoId && !hasPriorSpend && !allocationOverrideText)}
-                      onOpenChange={setBudgetOpen}
-                    >
-                      <p className="lpc-hint lpc-span">
-                        প্রতি অর্থনৈতিক কোডে আপনি বরাদ্দ ও পূর্ব খরচ সেট করেন (অ্যাডমিন নয়)। চূড়ান্তকরণের পর মনে থাকে।
-                      </p>
-                      <Field
-                        label="মোট বরাদ্দ"
-                        spot="allocation"
-                        value={allocationOverrideText}
-                        onChange={setAllocationOverrideText}
-                      />
-                      <Field
-                        label="পূর্ববর্তী ক্রমপুঞ্জ"
-                        spot="prevCum"
-                        value={previousOverrideText}
-                        onChange={setPreviousOverrideText}
-                      />
-                      <label className="lpc-span flex items-center gap-2 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={rememberBudget}
-                          onChange={(e) => setRememberBudget(e.target.checked)}
-                        />
-                        চূড়ান্তকরণের পর মনে রাখুন
-                      </label>
-                      {preview?.budget ? (
-                        <>
-                          <Field
-                            label="এই বিল (প্রদেয়)"
-                            kind="locked"
-                            value={moneyBn(preview.budget.thisBillPayablePaisa)}
-                            onChange={() => undefined}
-                          />
-                          <Field
-                            label="নতুন ক্রমপুঞ্জ"
-                            kind="locked"
-                            value={moneyBn(preview.budget.newCumulativePaisa)}
-                            onChange={() => undefined}
-                          />
-                          <Field
-                            label="অবশিষ্ট"
-                            kind="locked"
-                            value={moneyBn(preview.budget.remainingPaisa)}
-                            onChange={() => undefined}
-                          />
-                        </>
-                      ) : null}
-                    </Block>
-
-                    <Block
                       title="সত্যায়ন ধারা"
                       anchor="clauses"
                       onOpen={scrollAnchor}
                       open={clausesOpen}
                       onOpenChange={setClausesOpen}
                     >
-                      {clauses.length === 0 ? (
-                        <p className="lpc-hint lpc-span">কোনো সত্যায়ন ধারা নেই — অ্যাডমিন থেকে যোগ করুন।</p>
-                      ) : (
-                        <>
-                          <p className="lpc-hint lpc-span">সেটআপ থাকলে ধারাগুলো অটো টিক থাকে; চাইলে পরিবর্তন করুন।</p>
-                          {clauses.map((c, i) => (
+                      <>
+                        <p className="lpc-hint lpc-span">
+                          অফিসিয়াল TR-২১ ধারা (১–৬) — সেটআপ থাকলে অটো টিক; চাইলে পরিবর্তন করুন।
+                        </p>
+                        {FORM21_OFFICIAL_CLAUSES.map((c) => {
+                          const api = clauses.find((x) => x.key === c.key);
+                          return (
                             <label
                               key={c.key}
                               className="lpc-span flex cursor-pointer items-start gap-3 rounded-md border border-[#d7e4ee] p-3 text-sm"
@@ -1492,7 +1625,7 @@ export default function Form21Page() {
                                 }
                               />
                               <span>
-                                <strong>{toBanglaDigits(i + 1)}।</strong> {c.text_bn}
+                                <strong>{toBanglaDigits(c.no)}।</strong> {api?.text_bn || c.text_bn}
                                 {fieldErrors[`clause_${c.key}`] ? (
                                   <span className="mt-1 block text-xs text-rose-700">
                                     {fieldErrors[`clause_${c.key}`]}
@@ -1500,11 +1633,31 @@ export default function Form21Page() {
                                 ) : null}
                               </span>
                             </label>
-                          ))}
-                        </>
-                      )}
+                          );
+                        })}
+                      </>
                     </Block>
                   </>
+                ) : null}
+
+                {showSummaryBlocks ? (
+                  <Block title="সামারী শীট" anchor="summary" onOpen={scrollAnchor} open>
+                    <p className="lpc-hint lpc-span">
+                      সার্ভিস টেবিল থেকে সামারী শীট তৈরি হয়। ফরম ২১-এ শুধু মোট টাকা যায়; কর্তন সেই মোটের উপর।
+                    </p>
+                    <div className="lpc-span rounded-md border border-[#d7e4ee] bg-[#f7fbff] p-3 text-sm space-y-1">
+                      <p>
+                        <span className="text-slate-500">কোড:</span>{' '}
+                        {selectedEco ? `${toBanglaDigits(selectedEco.code)} — ${selectedEco.name_bn}` : '—'}
+                      </p>
+                      <p>
+                        <span className="text-slate-500">সারি:</span> {toBanglaDigits(serviceRowsForApi().length)}
+                      </p>
+                      <p>
+                        <span className="text-slate-500">মোট:</span> {formatMoneyInput(runningTotalPaisa)} টাকা
+                      </p>
+                    </div>
+                  </Block>
                 ) : null}
 
                 {showNoteBlocks ? (
@@ -1526,7 +1679,7 @@ export default function Form21Page() {
                           {moneyBn(preview.budget.remainingPaisa)}
                         </p>
                       ) : (
-                        <p className="text-slate-500">বিল ট্যাবে ভাউচার দিলে টাকার সারাংশ এখানে আসবে।</p>
+                        <p className="text-slate-500">বিল ট্যাবে সার্ভিস টেবিল পূরণ করলে টাকার সারাংশ এখানে আসবে।</p>
                       )}
                     </div>
                   </Block>
@@ -1540,6 +1693,9 @@ export default function Form21Page() {
                     <div className="lpc-span rounded-md border border-[#d7e4ee] bg-[#f7fbff] p-3 text-sm space-y-1">
                       <p>
                         <span className="text-slate-500">প্রেরক:</span> {sanctionSender || '—'}
+                        {sanctionSenderAddr ? (
+                          <span className="block text-xs text-slate-500">{sanctionSenderAddr}</span>
+                        ) : null}
                       </p>
                       <p>
                         <span className="text-slate-500">প্রাপক:</span> {sanctionRecipient || '—'}
@@ -1560,7 +1716,7 @@ export default function Form21Page() {
               <Button
                 type="button"
                 className="bg-[#1566b8] hover:bg-[#0f5294]"
-                disabled={busy || Boolean(preview?.budget.overflow) || declaredMismatch}
+                disabled={busy || Boolean(preview?.budget.overflow)}
                 onClick={() => void save(true)}
               >
                 চূড়ান্তকরণ
@@ -1576,16 +1732,20 @@ export default function Form21Page() {
           >
             <ScaledPreview>
               {(docTab === 'bill1' || docTab === 'bill2') && <Form21Sheet data={displayBill} />}
+              {docTab === 'summary' && <Form21SummarySheet data={displayBill} />}
               {docTab === 'note' && <Form21NoteSheet data={displayBill} />}
               {docTab === 'sanction' && <Form21SanctionSheet data={displayBill} />}
             </ScaledPreview>
           </div>
         ) : null}
 
-        {/* Always mounted off-screen so Download captures bill + note + sanction together */}
+        {/* Always mounted off-screen so Download captures bill + summary + note + sanction */}
         <div ref={captureRef} className="pointer-events-none fixed left-[-10000px] top-0" aria-hidden>
           <div data-form21-doc="form">
             <Form21Sheet data={displayBill} />
+          </div>
+          <div data-form21-doc="summary">
+            <Form21SummarySheet data={displayBill} />
           </div>
           <div data-form21-doc="note">
             <Form21NoteSheet data={displayBill} />
@@ -1595,6 +1755,17 @@ export default function Form21Page() {
           </div>
         </div>
       </div>
+
+      {setupModalOpen ? (
+        <Form21SetupModal
+          initial={currentSetupDraft()}
+          required={!hasSavedSetup}
+          busy={busy}
+          error={setupError}
+          onCancel={() => setSetupModalOpen(false)}
+          onSave={(draft) => void persistSetupFields(draft)}
+        />
+      ) : null}
     </div>
   );
 }

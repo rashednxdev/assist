@@ -5,7 +5,7 @@ import {
   PAYMENT_RETURN_PARAMS,
   paymentChannelOf,
   salaryBillPackPrice,
-  salaryStaffPackPrice,
+  salaryStaffRangePack,
   sslcommerzInitSchema,
   type PaymentReturnStatus,
   type PaymentServiceType,
@@ -210,19 +210,19 @@ async function preparePayment(user: AuthUser, dto: ReturnType<typeof sslcommerzI
     if (isPlatformAdmin(user)) throw badRequest('Admins can add staff employees without paying.');
     await assertSalaryOfficeChosen(user.id);
     const { staff_price_ranges } = await getSalaryPayPrices();
-    const amount = salaryStaffPackPrice(staff_price_ranges, dto.employees);
-    if (amount == null) {
-      throw badRequest('Staff price ranges are not configured. Ask the admin to set range & value pricing.');
+    const quote = salaryStaffRangePack(staff_price_ranges, dto.range_from, dto.range_to, dto.packs);
+    if (!quote) {
+      throw badRequest('Select a staff range the admin has set. Ask the admin to set range & value pricing.');
     }
     return {
       service_type: 'STAFF_ARREAR_BILL',
       reference_id: 'staff',
-      description: `Staff Arrear Bill · ${dto.employees} employee(s)`,
+      description: `Staff Arrear Bill · ${quote.from}–${quote.to} · ${quote.packs}× · up to ${quote.employees} staff`,
       category: 'Arrear Bill',
-      amount,
+      amount: quote.price,
       order_ids: [],
       salary_bill: null,
-      staff_employees: dto.employees,
+      staff_employees: quote.employees,
       bill_credits: null,
     };
   }

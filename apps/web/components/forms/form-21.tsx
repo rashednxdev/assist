@@ -7,6 +7,8 @@ import { toBanglaDigits } from '@/lib/bangla-format';
 export interface Form21DisplayExpenseRow {
   subhead_name_bn: string;
   description_bn?: string;
+  row_date?: string;
+  quantity?: string;
   vat_tag?: 'applicable' | 'not_applicable';
   amount_paisa: number;
 }
@@ -47,6 +49,7 @@ export interface Form21DisplayBill {
   controlling_officer_designation_bn?: string;
   receiving_officer_designation_bn?: string;
   sanction_sender_bn?: string;
+  sanction_sender_address_bn?: string;
   sanction_recipient_bn?: string;
   sanction_recipient_address_bn?: string;
   economic_code: string;
@@ -143,9 +146,57 @@ function officeLine(data: Form21DisplayBill): string {
   return parts.join(', ') || data.office_name_bn;
 }
 
-function clauseSlice(clauses: Form21DisplayClause[], from: number, to: number) {
-  return clauses.slice(from, to);
-}
+/** Official TR Form 21 certification (points ১–৬) — printed sheet always uses this wording. */
+export const FORM21_OFFICIAL_CLAUSES: Array<{
+  key: string;
+  no: number;
+  text_bn: string;
+  /** Page 1 shows 1–3; page 2 shows 4–6 */
+  page: 1 | 2;
+}> = [
+  {
+    key: 'public_interest',
+    no: 1,
+    page: 1,
+    text_bn:
+      'প্রত্যয়ন করা যাচ্ছে যে, জনস্বার্থে এই ব্যয় অপরিহার্য ছিল। আমি আরও প্রত্যয়ন করছি যে, আমার জানা ও বিশ্বাস মতে, এই বিলে উল্লেখিত প্রদত্ত অর্থ নিম্নবর্ণিত ক্ষেত্র ব্যতীত প্রকৃত প্রাপককে প্রদান করা হয়েছে, তবে স্থায়ী অগ্রিমের টাকা অপেক্ষা দায় বেশি হওয়ায়, অবশিষ্ট পাওনা এই বিলে দাবিকৃত টাকা প্রাপ্তির পর প্রদান করা হবে। আমি যথাসম্ভব সকল ভাউচার গ্রহণ করেছি এবং সেগুলো এমনভাবে বাতিল করা হয়েছে যেন পুনরায় ব্যবহার করা না যায়। ২৫ টাকার সকল ঊর্ধ্বের ভাউচারসমূহ এমনভাবে সংরক্ষণ করা হয়েছে, যেন প্রয়োজনমত ৩ বৎসরের মধ্যে এগুলো পেশ করা যায়। সকল পূর্ত কর্মের বিল এর সঙ্গে সংযুক্ত করা হলো।',
+  },
+  {
+    key: 'stock_register',
+    no: 2,
+    page: 1,
+    text_bn:
+      'প্রত্যয়ন করা যাচ্ছে যে, যে সকল দ্রব্যের জন্য স্টোর অ্যাকাউন্টস সংরক্ষণ করা হয় সে সব দ্রব্যাদি স্টক রেজিস্টারে অন্তর্ভুক্ত করা হয়েছে।',
+  },
+  {
+    key: 'quality_price',
+    no: 3,
+    page: 1,
+    text_bn:
+      'প্রত্যয়ন করা যাচ্ছে যে, যে সব দ্রব্যাদি ক্রয়ের বিল পেশ করা হয়েছে, সে সব দ্রব্যের পরিমাণ সঠিক গুণগতমান ভাল, যে দরে ক্রয় করা হয়েছে, তা বাজার দরের অধিক নয়, এবং কার্যাদেশ বা চালান (ইনভয়েস)-এর যথাস্থানে লিপিবদ্ধ করা হয়েছে, যাতে একই দ্রব্যের জন্য দ্বিতীয়বার (ডুপ্লিকেট) অর্থ প্রদান এড়ানো যায়।',
+  },
+  {
+    key: 'transport_fair',
+    no: 4,
+    page: 2,
+    text_bn:
+      'প্রত্যয়ন করা যাচ্ছে যে— (ক) এই বিলে দাবিকৃত প্রকৃত পরিবহণ ভাড়া দেওয়া হয়েছে এবং এটি অপরিহার্য ছিল এবং ভাড়ার হার প্রচলিত যানবাহন ভাড়ার হারের মধ্যেই; এবং (খ) সংশ্লিষ্ট সরকারি কর্মচারী সাধারণ বিধিবলে এই ভ্রমণের জন্য ব্যয় প্রাপ্য হন না, এবং এর অতিরিক্ত কোন বিশেষ পারিশ্রমিক, এই দায়িত্ব পালনের জন্য প্রাপ্য হবেন না।',
+  },
+  {
+    key: 'staff_on_duty',
+    no: 5,
+    page: 2,
+    text_bn:
+      'প্রত্যয়ন করা যাচ্ছে যে, যে সকল অধস্তন কর্মচারীর বেতন এই বিলে দাবি করা হয়েছে তারা ঐ সময়ে প্রকৃতই সরকারি কাজে নিয়োজিত ছিলেন (এস, আর, ১৭১)।',
+  },
+  {
+    key: 'stationery_and_limits',
+    no: 6,
+    page: 2,
+    text_bn:
+      'প্রত্যয়ন করা যাচ্ছে যে— (ক) মনিহারি দ্রব্য বা স্ট্যাম্প বাবদ ২০ টাকার অধিক কোন ক্রয় স্থানীয়ভাবে হয়নি। (খ) ব্যক্তিগত কাজে ব্যবহৃত তাঁবু বহনের কোন ব্যয় এই বিলে অন্তর্ভুক্ত হয়নি। (গ) আবাসিক ভবনে ব্যবহৃত কোন বিদ্যুৎ বাবদ ব্যয় এই বিলে অন্তর্ভুক্ত হয়নি। (ঘ) এই বৎসরে প্রসেস প্রদত্ত পারিতোষিক টাকা (যা গত ৩ বৎসরের জরিমানা বাবদ প্রাপ্তি গড় টাকার সামান্য অধিক হবে না)।',
+  },
+];
 
 export function emptyForm21DisplayBill(): Form21DisplayBill {
   return {
@@ -177,10 +228,12 @@ export function Form21Sheet({ data }: { data: Form21DisplayBill }) {
   const gross = moneyParts(data.gross_paisa);
   const dedTotal = moneyParts(data.total_deductions_paisa);
   const net = moneyParts(data.net_payable_paisa);
-  const page1Clauses = clauseSlice(data.clauses, 0, 4);
-  const page2Clauses = clauseSlice(data.clauses, 4, 7);
-  const expenseRows = data.rows.length > 0 ? data.rows : [{ subhead_name_bn: '', amount_paisa: 0 }];
-  const rowSpan = expenseRows.length;
+  const page1Clauses = FORM21_OFFICIAL_CLAUSES.filter((c) => c.page === 1);
+  const page2Clauses = FORM21_OFFICIAL_CLAUSES.filter((c) => c.page === 2);
+  const billLineDesc =
+    data.purpose_bn?.trim() ||
+    (data.economic_name_bn ? `${data.economic_name_bn} — সামারী শীট অনুযায়ী` : 'সামারী শীট অনুযায়ী মোট ব্যয়');
+  const grossParts = moneyParts(data.gross_paisa);
 
   return (
     <div className="salary-tr-form form21-sheet" lang="bn">
@@ -218,41 +271,41 @@ export function Form21Sheet({ data }: { data: Form21DisplayBill }) {
           <div className="form21-track-col">
             <div className="form21-line">
               <span className="form21-label">ভাউচার নং:</span>
-              <Fill value={data.voucher_no} className="w-md" spot="voucher" />
+              <Fill className="w-md" spot="voucher" />
             </div>
             <div className="form21-line">
               <span className="form21-label">তারিখ:</span>
-              <Fill value={data.voucher_date || data.bill_date} className="w-md" spot="voucherDate" />
+              <Fill className="w-md" spot="voucherDate" />
             </div>
           </div>
           <div className="form21-track-col">
             <div className="form21-line">
               <span className="form21-label">টোকেন নং:</span>
-              <Fill value={data.token_no} className="w-md" spot="token" />
+              <Fill className="w-md" spot="token" />
             </div>
             <div className="form21-line">
               <span className="form21-label">তারিখ:</span>
-              <Fill value={data.token_date || data.bill_date} className="w-md" spot="tokenDate" />
+              <Fill className="w-md" spot="tokenDate" />
             </div>
           </div>
           <div className="form21-track-col">
             <div className="form21-line">
               <span className="form21-label">টিআইএন:</span>
-              <Fill value={data.tin} className="w-md" spot="tin" />
+              <Fill className="w-md" spot="tin" />
             </div>
             <div className="form21-line">
               <span className="form21-label">বিআইএন:</span>
-              <Fill value={data.bin} className="w-md" spot="bin" />
+              <Fill className="w-md" spot="bin" />
             </div>
           </div>
           <div className="form21-track-col form21-track-bill">
             <div className="form21-line">
               <span className="form21-label">বিল নং:</span>
-              <Fill value={data.bill_no} className="w-md" spot="billNo" />
+              <Fill className="w-md" spot="billNo" />
             </div>
             <div className="form21-line">
               <span className="form21-label">তারিখ:</span>
-              <Fill value={data.bill_date} className="w-md" spot="billDate" />
+              <Fill className="w-md" spot="billDate" />
             </div>
           </div>
         </div>
@@ -273,33 +326,25 @@ export function Form21Sheet({ data }: { data: Form21DisplayBill }) {
             </tr>
           </thead>
           <tbody>
-            {expenseRows.map((row, i) => {
-              const parts = moneyParts(row.amount_paisa);
-              const desc = [row.subhead_name_bn, row.description_bn].filter(Boolean).join(' — ');
-              return (
-                <tr key={i}>
-                  {i === 0 ? (
-                    <td className="center form21-eco-cell" rowSpan={rowSpan} data-lpc-spot="eco">
-                      <strong>{bn(data.economic_code)}</strong>
-                      {data.economic_name_bn ? <div className="form21-eco-name">{data.economic_name_bn}</div> : null}
-                    </td>
-                  ) : null}
-                  <td data-lpc-spot={`row-${i}`}>
-                    {desc || '\u00a0'}
-                    {i === expenseRows.length - 1 && data.sanction_memo_ref ? (
-                      <div className="form21-sanction-ref">
-                        মঞ্জুরী নং: {bn(data.sanction_memo_ref)}
-                        {data.sanction_memo_date ? ` তারিখ: ${bn(data.sanction_memo_date)}` : ''}
-                      </div>
-                    ) : null}
-                  </td>
-                  <td className="num" data-lpc-spot={`amt-${i}`}>
-                    {row.amount_paisa ? parts.taka : '\u00a0'}
-                  </td>
-                  <td className="num">{row.amount_paisa ? parts.paisa : '\u00a0'}</td>
-                </tr>
-              );
-            })}
+            <tr>
+              <td className="center form21-eco-cell" data-lpc-spot="eco">
+                <strong>{bn(data.economic_code)}</strong>
+                {data.economic_name_bn ? <div className="form21-eco-name">{data.economic_name_bn}</div> : null}
+              </td>
+              <td data-lpc-spot="row-0">
+                {data.gross_paisa ? billLineDesc : '\u00a0'}
+                {data.sanction_memo_ref ? (
+                  <div className="form21-sanction-ref">
+                    মঞ্জুরী নং: {bn(data.sanction_memo_ref)}
+                    {data.sanction_memo_date ? ` তারিখ: ${bn(data.sanction_memo_date)}` : ''}
+                  </div>
+                ) : null}
+              </td>
+              <td className="num" data-lpc-spot="amt-0">
+                {data.gross_paisa ? grossParts.taka : '\u00a0'}
+              </td>
+              <td className="num">{data.gross_paisa ? grossParts.paisa : '\u00a0'}</td>
+            </tr>
             <tr className="form21-total-row">
               <td colSpan={2} className="form21-total-label">
                 মোট টাকা (ক)
@@ -382,44 +427,35 @@ export function Form21Sheet({ data }: { data: Form21DisplayBill }) {
         </table>
 
         <div className="form21-cert" data-lpc-anchor="clauses">
-          {page1Clauses.length > 0
-            ? page1Clauses.map((c, i) => (
-                <div key={c.key} className="form21-cert-item" data-lpc-spot={`clause-${c.key}`}>
-                  <Check on={c.ticked} />
-                  <span className="form21-cert-no">{toBanglaDigits(i + 1)}।</span>
-                  <span>{c.text_bn}</span>
-                </div>
-              ))
-            : [1, 2, 3, 4].map((n) => (
-                <div key={n} className="form21-cert-item">
-                  <Check />
-                  <span className="form21-cert-no">{toBanglaDigits(n)}।</span>
-                  <span className="form21-cert-blank">&nbsp;</span>
-                </div>
-              ))}
+          {page1Clauses.map((c) => (
+            <div key={c.key} className="form21-cert-item" data-lpc-spot={`clause-${c.key}`}>
+              <span className="form21-cert-no">{toBanglaDigits(c.no)}।</span>
+              <span>{c.text_bn}</span>
+            </div>
+          ))}
         </div>
 
         <p className="form21-footnote">
-          * প্রতিষ্ঠানের ক্ষেত্রে ১৩ ডিজিট এবং বিশেষ কার্যক্রম/প্রজেক্ট/স্কিম-এর ক্ষেত্রে সতেরো (১৭) ডিজিটের কোড ব্যবহার করতে
-          হবে।
+          * প্রতিষ্ঠানের ক্ষেত্রে ০৮ ডিজিট এবং বিশেষ কার্যক্রম/প্রজেক্ট/স্কিম-এর ক্ষেত্রে ০৭ ডিজিটের কোড ব্যবহার করতে হবে।
+        </p>
+        <p className="form21-footnote form21-footnote-note">
+          বি: দ্র:— ক্রয়, সরবরাহ ও সেবা বাবদ ব্যয়ের বিল দাখিলের ক্ষেত্রে একটি নির্দিষ্ট অর্থনৈতিক কোডে অর্থ দাবি করতে হবে।
         </p>
         <div className="form21-overleaf">[অপর পৃষ্ঠায় দ্রষ্টব্য]</div>
       </section>
 
       <section className="tr-page form21-page form21-p2" data-lpc-anchor="bill-p2">
         <div className="form21-cert form21-cert-cont">
-          {(page2Clauses.length > 0 ? page2Clauses : []).map((c, i) => (
+          {page2Clauses.map((c) => (
             <div key={c.key} className="form21-cert-item" data-lpc-spot={`clause-${c.key}`}>
-              <Check on={c.ticked} />
-              <span className="form21-cert-no">{toBanglaDigits(i + 5)}।</span>
+              <span className="form21-cert-no">{toBanglaDigits(c.no)}।</span>
               <span>{c.text_bn}</span>
             </div>
           ))}
           <div className="form21-cert-item form21-cheque-line" data-lpc-spot="chequePayee">
-            <Check on={Boolean(data.cheque_payee_bn)} />
             <span className="form21-cert-no">৭।</span>
             <span>
-              <strong>{data.cheque_payee_bn || '………………'}</strong> এর অনুকূলে চেক প্রদান করার জন্য অনুরোধ করা হলো।
+              যার নামে চেক ইস্যু করা হবে (প্রযোজ্য ক্ষেত্রে): <Fill className="w-lg" spot="chequePayee" />
             </span>
           </div>
         </div>
@@ -429,7 +465,9 @@ export function Form21Sheet({ data }: { data: Form21DisplayBill }) {
             <div className="form21-sig-space" />
             <div className="form21-sig-title">নিয়ন্ত্রণকারী/প্রতিস্বাক্ষরকারী কর্মকর্তার স্বাক্ষর</div>
             <div>নাম: ………………</div>
-            <div>পদবি: {data.controlling_officer_designation_bn || '………………'}</div>
+            <div>
+              পদবি: <Fill className="w-md" spot="controlling" />
+            </div>
             <div>সিল: ………………</div>
             <div>স্থান ও তারিখ: ………………</div>
           </div>
@@ -437,7 +475,9 @@ export function Form21Sheet({ data }: { data: Form21DisplayBill }) {
             <div className="form21-sig-space" />
             <div className="form21-sig-title">আয়ন ও ব্যয়ন কর্মকর্তার স্বাক্ষর</div>
             <div>নাম: {data.ddo_name_bn || '………………'}</div>
-            <div>পদবি: {data.ddo_designation_bn || '………………'}</div>
+            <div>
+              পদবি: <Fill value={data.ddo_designation_bn} className="w-md" spot="receiving" />
+            </div>
             <div>সিল: ………………</div>
             <div>স্থান ও তারিখ: ………………</div>
           </div>
@@ -603,15 +643,8 @@ export function Form21NoteSheet({ data }: { data: Form21DisplayBill }) {
 
         <ol className="form21-note-paras" start={3}>
           <li>
-            ব্যয়ের সংক্ষিপ্ত তালিকা:
-            <ul className="form21-note-list">
-              {data.rows.map((row, i) => (
-                <li key={i}>
-                  {row.subhead_name_bn}
-                  {row.description_bn ? ` — ${row.description_bn}` : ''}: {moneyBn(row.amount_paisa)} টাকা
-                </li>
-              ))}
-            </ul>
+            ব্যয়ের বিস্তারিত তালিকা সংযুক্ত সামারী শীটে আছে। সামারী শীটের মোট{' '}
+            <strong>{moneyBn(data.gross_paisa)}/-</strong> টাকার উপর ফরম ২১-এ কর্তন করা হয়েছে।
           </li>
           <li data-lpc-spot="note-request">
             উপরোক্ত বিবরণ অনুসারে বিল, জি.ও. ও সংশ্লিষ্ট কাগজপত্র স্বাক্ষরের জন্য অনুমোদন করা যেতে পারে।
@@ -625,13 +658,9 @@ export function Form21NoteSheet({ data }: { data: Form21DisplayBill }) {
 /** Sanction order letter accompanying Form 21. */
 export function Form21SanctionSheet({ data }: { data: Form21DisplayBill }) {
   const words = data.amount_words_bn || takaPaisaInWordsBn(data.net_payable_paisa);
-  const sender =
-    data.sanction_sender_bn ||
-    data.controlling_officer_designation_bn ||
-    data.ddo_designation_bn ||
-    'প্রকল্প পরিচালক';
-  const recipient =
-    data.sanction_recipient_bn || data.receiving_officer_designation_bn || 'চিফ অ্যাকাউন্টস এন্ড ফিন্যান্স অফিসার';
+  const sender = data.sanction_sender_bn || data.ddo_designation_bn || 'প্রকল্প পরিচালক';
+  const senderAddr = data.sanction_sender_address_bn || '';
+  const recipient = data.sanction_recipient_bn || 'চিফ অ্যাকাউন্টস এন্ড ফিন্যান্স অফিসার';
   const recipientAddr = data.sanction_recipient_address_bn || data.office_address_bn || '';
 
   return (
@@ -659,6 +688,11 @@ export function Form21SanctionSheet({ data }: { data: Form21DisplayBill }) {
           <div>
             <strong>প্রেরক:</strong> <span data-lpc-spot="sender">{sender}</span>
           </div>
+          {senderAddr ? (
+            <div className="form21-party-addr" data-lpc-spot="senderAddr">
+              {senderAddr}
+            </div>
+          ) : null}
           <div>
             <strong>প্রাপক:</strong> <span data-lpc-spot="recipient">{recipient}</span>
           </div>
@@ -708,6 +742,114 @@ export function Form21SanctionSheet({ data }: { data: Form21DisplayBill }) {
             <li>বিল কপি</li>
             <li>অফিস কপি</li>
           </ol>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function summarySerial(n: number): string {
+  return toBanglaDigits(String(n).padStart(2, '0'));
+}
+
+function summaryLineMoney(paisa: number): string {
+  if (!paisa) return '';
+  const n = Math.abs(Math.round(paisa));
+  const taka = Math.floor(n / 100);
+  const p = n % 100;
+  if (p === 0) return toBanglaDigits(String(taka));
+  return `${toBanglaDigits(String(taka))}.${toBanglaDigits(String(p).padStart(2, '0'))}`;
+}
+
+function summaryTotalMoney(paisa: number): string {
+  const n = Math.abs(Math.round(paisa));
+  const taka = Math.floor(n / 100);
+  const p = n % 100;
+  const grouped = new Intl.NumberFormat('en-IN').format(taka);
+  if (p === 0) return toBanglaDigits(grouped);
+  return `${toBanglaDigits(grouped)}.${toBanglaDigits(String(p).padStart(2, '0'))}`;
+}
+
+/** Summary sheet built from the Form 21 service table. */
+export function Form21SummarySheet({ data }: { data: Form21DisplayBill }) {
+  const rows = data.rows.filter(
+    (r) => (r.description_bn || r.subhead_name_bn || r.row_date || r.quantity || r.amount_paisa),
+  );
+  const titleCode = data.economic_code ? bn(data.economic_code) : '………………';
+  const titleName = data.economic_name_bn || '…';
+  const signName = data.ddo_name_bn?.trim();
+  const signLines = [
+    data.ddo_designation_bn,
+    data.office_name_bn,
+    data.ministry_bn,
+  ].filter((v) => v && v.trim());
+
+  return (
+    <div className="salary-tr-form form21-sheet" lang="bn">
+      <section className="tr-page form21-page form21-summary-body" data-lpc-anchor="summary">
+        <header className="form21-gov-head form21-summary-head">
+          <div className="form21-gov-title">গণপ্রজাতন্ত্রী বাংলাদেশ সরকার</div>
+          <div data-lpc-spot="office">{data.office_name_bn || '[দপ্তর / কার্যালয়]'}</div>
+          {data.ministry_bn ? <div data-lpc-spot="ministry">{data.ministry_bn}</div> : null}
+          {data.project_name_bn && data.project_name_bn !== data.office_name_bn ? (
+            <div data-lpc-spot="project">{data.project_name_bn}</div>
+          ) : null}
+          {data.office_address_bn ? <div data-lpc-spot="address">{data.office_address_bn}</div> : null}
+        </header>
+
+        <h2 className="form21-summary-title" data-lpc-spot="eco">
+          {titleCode} ({titleName}) বিলের সামারী শীট
+        </h2>
+
+        <table className="form21-table form21-summary-table">
+          <colgroup>
+            <col style={{ width: '14mm' }} />
+            <col />
+            <col style={{ width: '22mm' }} />
+            <col style={{ width: '28mm' }} />
+            <col style={{ width: '28mm' }} />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>ক্রম</th>
+              <th>বিবরণ</th>
+              <th>পরিমাণ</th>
+              <th>তারিখ</th>
+              <th>টাকা</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(rows.length > 0 ? rows : [{ subhead_name_bn: '', amount_paisa: 0 }]).map((row, i) => (
+              <tr key={i}>
+                <td className="center">{rows.length > 0 ? summarySerial(i + 1) : '\u00a0'}</td>
+                <td>{row.description_bn || row.subhead_name_bn || '\u00a0'}</td>
+                <td className="center">{row.quantity?.trim() ? bn(row.quantity) : rows.length > 0 ? '-' : '\u00a0'}</td>
+                <td className="center">{row.row_date ? bn(row.row_date) : '\u00a0'}</td>
+                <td className="num">{row.amount_paisa ? summaryLineMoney(row.amount_paisa) : '\u00a0'}</td>
+              </tr>
+            ))}
+            <tr className="form21-total-row">
+              <td colSpan={4} className="form21-summary-total-label">
+                মোট
+              </td>
+              <td className="num">
+                <strong>{data.gross_paisa ? summaryTotalMoney(data.gross_paisa) : '\u00a0'}</strong>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div className="form21-summary-sig">
+          <div className="form21-sig-space" />
+          <div>{signName ? `( ${signName} )` : '( ……………… )'}</div>
+          {signLines.length > 0
+            ? signLines.map((line) => <div key={line}>{line}</div>)
+            : (
+              <>
+                <div>………………</div>
+                <div>………………</div>
+              </>
+            )}
         </div>
       </section>
     </div>

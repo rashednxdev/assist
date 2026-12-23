@@ -275,6 +275,7 @@ export default function ZoomStreamWatchPage() {
               meetingNumber: join.meeting_number,
               password: join.password,
               userName: join.user_name,
+              hostDisplayName: join.host_name,
               userEmail: join.user_email,
               zak: join.zak,
               sdkKey: join.sdk_key,

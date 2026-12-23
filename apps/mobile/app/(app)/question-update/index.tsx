@@ -11,6 +11,7 @@ import { useAuth } from '@/lib/auth-context';
 import { useQuestionUpdateCatalogs } from '@/lib/question-update-catalogs';
 import { QuestionQuickTags } from '@/components/questions/QuestionQuickTags';
 import { QuestionQuickType } from '@/components/questions/QuestionQuickType';
+import { stripHtml } from '@/lib/book-display';
 import type { QuestionListItem, ReviewStatus } from '@/types/questions';
 import { colors, spacing } from '@/theme';
 
@@ -343,7 +344,7 @@ export default function QuestionUpdateListScreen() {
                 onPress={() => openQuestion(item.id)}
               >
                 <Text style={styles.cardText} numberOfLines={3}>
-                  {item.body_en}
+                  {stripHtml(item.body_en)}
                 </Text>
                 <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
               </Pressable>

@@ -2,7 +2,7 @@
   "expo": {
     "name": "ProAssist",
     "slug": "ibas-learn",
-    "version": "2.0.0.8",
+    "version": "2.0.0.9",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "scheme": "ibaslearn",
@@ -26,7 +26,7 @@
         "backgroundColor": "#0B2B52"
       },
       "package": "gov.bd.ibas.learn",
-      "versionCode": 208,
+      "versionCode": 209,
       "permissions": [
         "CAMERA",
         "RECORD_AUDIO",

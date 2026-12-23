@@ -6,12 +6,11 @@ import { apiFetch } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
-import { RichTextView } from '@/components/books/rich-text-view';
+import { MarkupText } from '@/components/shared/markup-text';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Alert } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
-import { richToPlain } from '@ibas/shared-types';
 
 interface ExplanationSection {
   title?: string;
@@ -52,13 +51,13 @@ function AnswerBlocks({ sections }: { sections: ExplanationSection[] }) {
       {sections.map((sec, idx) => (
         <div key={idx} className="border-l-2 border-sky-400 pl-3">
           {!isGenericTitle(sec.title) && <p className="font-semibold">{sec.title}</p>}
-          <RichTextView html={sec.details} />
-          {sec.note?.trim() ? <RichTextView html={sec.note} className="text-muted" /> : null}
+          <MarkupText text={sec.details} />
+          {sec.note?.trim() ? <MarkupText text={sec.note} className="text-muted" /> : null}
           {(sec.subsections ?? []).map((sub, si) => (
             <div key={si} className="mt-2 pl-2">
               {!isGenericTitle(sub.subtitle) && <p className="text-sm font-semibold">{sub.subtitle}</p>}
-              <RichTextView html={sub.details} />
-              {sub.note?.trim() ? <RichTextView html={sub.note} className="text-muted" /> : null}
+              <MarkupText text={sub.details} />
+              {sub.note?.trim() ? <MarkupText text={sub.note} className="text-muted" /> : null}
             </div>
           ))}
         </div>
@@ -235,17 +234,28 @@ export default function MarathonReviewPage() {
                 const open = showAll || revealed.has(it.id);
                 return (
                   <div key={it.id} className="rounded-xl border border-border bg-surface p-4 shadow-sm">
-                    <button type="button" onClick={() => toggle(it.id)} className="flex w-full items-start gap-3 text-left">
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => toggle(it.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          toggle(it.id);
+                        }
+                      }}
+                      className="flex w-full cursor-pointer items-start gap-3 text-left"
+                    >
                       <span className="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full bg-sky-100 px-1.5 text-xs font-bold text-sky-800">
                         {it.number}
                       </span>
-                      <span className="flex-1 text-sm font-medium leading-relaxed">
-                        {richToPlain(it.body_bn?.trim() || it.body_en)}
-                      </span>
+                      <div className="min-w-0 flex-1 text-sm font-medium leading-relaxed">
+                        <MarkupText text={it.body_bn?.trim() || it.body_en} />
+                      </div>
                       <span className={cn('text-xs font-semibold', open ? 'text-muted' : 'text-primary')}>
                         {open ? 'Hide' : 'Answer'}
                       </span>
-                    </button>
+                    </div>
                     {open && (
                       <div className="mt-3 border-t border-border pt-3">
                         <AnswerBlocks sections={it.explanation_sections ?? []} />

@@ -104,10 +104,10 @@ function renderQuestionRow(
         )}
         {tapId ? (
           <QuestionLink paperId={paperId} questionId={tapId} className="min-w-0 flex-1">
-            {inline ?? ''}
+            {inline ? richToPlain(inline) : ''}
           </QuestionLink>
         ) : (
-          inline && <span className="min-w-0 flex-1">{inline}</span>
+          inline && <span className="min-w-0 flex-1">{richToPlain(inline)}</span>
         )}
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
           {tapId && <RatingIndicator evaluation={evalMap.get(tapId)} />}

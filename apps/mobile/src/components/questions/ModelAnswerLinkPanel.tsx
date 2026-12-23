@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { View, Text, TextInput, Pressable, FlatList, Modal, StyleSheet, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { fetchQuestionsForEdit, setMotherQuestion, removeMotherQuestion } from '@/lib/question-edit-api';
+import { stripHtml } from '@/lib/book-display';
 import type { QuestionListItem } from '@/types/questions';
 import { colors, spacing } from '@/theme';
 
@@ -163,7 +164,7 @@ export function ModelAnswerLinkPanel({
                       <Text style={styles.resultType}>{item.question_type_code}</Text>
                     ) : null}
                     <Text style={styles.resultText} numberOfLines={2}>
-                      {item.body_bn || item.body_en}
+                      {stripHtml(item.body_bn || item.body_en)}
                     </Text>
                   </View>
                   <Pressable style={styles.useBtn} onPress={() => void linkTo(item.id)} disabled={busy}>

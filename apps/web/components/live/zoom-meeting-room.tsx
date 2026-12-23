@@ -14,6 +14,8 @@ export interface ZoomMeetingJoinConfig {
   signature?: string;
   /** Host-only ZAK — starts the meeting with host controls without a Zoom login. */
   zak?: string;
+  /** Assigned host name shown to guests. Host join renames the Zoom account label to this. */
+  hostDisplayName?: string;
   userEmail?: string;
   /** Where Zoom sends the user after leaving (full page navigation). Defaults to the current page. */
   leaveUrl?: string;
@@ -50,6 +52,45 @@ function zoomErrorMessage(err: unknown): string {
 function setZoomRootVisible(visible: boolean) {
   const root = document.getElementById('zmmtg-root');
   if (root) root.style.display = visible ? 'block' : 'none';
+}
+
+function currentZoomUser(payload: unknown): { userId?: number; userName?: string } {
+  if (!payload || typeof payload !== 'object') return {};
+  const root = payload as {
+    result?: { currentUser?: { userId?: number; userName?: string }; userId?: number; userName?: string };
+    currentUser?: { userId?: number; userName?: string };
+    userId?: number;
+    userName?: string;
+  };
+  const user = root.result?.currentUser ?? root.currentUser ?? root.result ?? root;
+  return { userId: user.userId, userName: user.userName };
+}
+
+/** Zoom labels a ZAK host with the Zoom account name. Rename so guests see the assigned host name. */
+function showAssignedHostName(ZoomMtg: ZoomMtgApi, hostName: string, attempt = 0) {
+  const wanted = hostName.trim();
+  if (!wanted) return;
+  ZoomMtg.getCurrentUser({
+    success: (payload: unknown) => {
+      const current = currentZoomUser(payload);
+      if (!current.userId || !current.userName) {
+        if (attempt < 6) window.setTimeout(() => showAssignedHostName(ZoomMtg, wanted, attempt + 1), 700);
+        return;
+      }
+      if (current.userName.trim() === wanted) return;
+      ZoomMtg.rename({
+        userId: current.userId,
+        oldName: current.userName,
+        newName: wanted,
+        error: () => {
+          if (attempt < 6) window.setTimeout(() => showAssignedHostName(ZoomMtg, wanted, attempt + 1), 900);
+        },
+      });
+    },
+    error: () => {
+      if (attempt < 6) window.setTimeout(() => showAssignedHostName(ZoomMtg, wanted, attempt + 1), 700);
+    },
+  });
 }
 
 /**
@@ -115,11 +156,17 @@ export function ZoomMeetingRoom({ config, onError, onLeave }: ZoomMeetingRoomPro
             signature: config.signature!,
             meetingNumber,
             passWord: config.password ?? '',
-            userName: config.userName.trim() || (isHost ? 'Host' : 'Guest'),
+            userName:
+              (isHost ? config.hostDisplayName?.trim() : '') ||
+              config.userName.trim() ||
+              (isHost ? 'Host' : 'Guest'),
             ...(config.userEmail ? { userEmail: config.userEmail } : {}),
             ...(isHost ? { zak: config.zak!.trim() } : {}),
             success: () => {
               if (!cancelled) setStatus('live');
+              if (isHost) {
+                showAssignedHostName(ZoomMtg, config.hostDisplayName?.trim() || config.userName);
+              }
             },
             error: (err: unknown) => fail(zoomErrorMessage(err)),
           });

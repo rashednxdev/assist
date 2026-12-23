@@ -764,7 +764,7 @@ export default function QuestionsScreen() {
               >
                 <View style={styles.cardBody}>
                   <Text style={styles.cardText} numberOfLines={4}>
-                    {item.body_en}
+                    {stripHtml(item.body_en)}
                   </Text>
                   <View style={styles.badges}>
                     <ReadCountBadge questionId={item.id} count={readCountById.get(item.id)} />

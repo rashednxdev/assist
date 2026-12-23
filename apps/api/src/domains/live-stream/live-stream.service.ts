@@ -1267,8 +1267,13 @@ export async function joinLiveStream(
   // Re-assert no waiting room / no Zoom auth on every join (existing meetings may have drifted).
   await ensureOpenAnonymousJoin(doc.zoom_meeting_number!);
   const userDoc = await User.findById(user.id).select('full_name_en full_name_bn email phone');
-  const userName = zoomParticipantName(userDoc);
   const host_name = await resolveHostName(doc.host_user_id);
+  // Host joins with the Zoom account ZAK, which otherwise labels the host as the Zoom
+  // account owner. Guests must see the host name set on this class.
+  const userName =
+    role === 'host' && !isSupport
+      ? host_name?.trim() || zoomParticipantName(userDoc)
+      : zoomParticipantName(userDoc);
   let zak: string | undefined;
   // Fresh ZAK = Zoom account owner — any assigned ProAssist host starts without Zoom login.
   if (role === 'host' && !isSupport) {
@@ -1283,7 +1288,7 @@ export async function joinLiveStream(
     password,
     role: isSupport ? 'audience' : role,
     zak,
-    userName: isSupport ? `Support · ${userName}` : userName,
+    userName: isSupport ? `Support · ${zoomParticipantName(userDoc)}` : userName,
   });
   // Current web + mobile clients join in-app with the SDK signature; web_client_url only serves older app builds.
   const sdk = buildZoomSdkSignature(doc.zoom_meeting_number!, isSupport ? 'audience' : role);

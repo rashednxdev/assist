@@ -6,12 +6,14 @@ import { BookLoading, BookEmpty, BookError } from '@/components/books/BookStates
 import { fetchQotdDateDetail, type QotdDateDetail } from '@/lib/qotd-api';
 import { formatDayName, parseIsoDate, toIsoDate } from '@/lib/date-format';
 import { questionDetailHref } from '@/lib/question-routes';
+import { stripHtml } from '@/lib/book-display';
 import { ReadCountBadge, ReadFilterChips, matchesReadFilter, type ReadFilter } from '@/components/questions/ReadCountBadge';
 import { useAnswerHistory } from '@/hooks/useAnswerHistory';
 import { colors, spacing } from '@/theme';
 
 function truncate(text: string, len = 140) {
-  return text.length > len ? `${text.slice(0, len)}…` : text;
+  const plain = stripHtml(text);
+  return plain.length > len ? `${plain.slice(0, len)}…` : plain;
 }
 
 function headingFor(iso: string) {

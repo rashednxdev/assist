@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { Eye, EyeOff, FileText, Search } from 'lucide-react';
 import type { ExplanationSection, KnowQuestionItem } from '@ibas/shared-types';
 import { cn } from '@/lib/utils';
-import { RichTextView } from '@/components/books/rich-text-view';
+import { MarkupText } from '@/components/shared/markup-text';
+import { richToPlain } from '@ibas/shared-types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,13 +23,13 @@ function AnswerBlocks({ sections }: { sections: ExplanationSection[] }) {
       {sections.map((sec, idx) => (
         <div key={idx} className="border-l-2 border-emerald-400 pl-3">
           {!isGenericTitle(sec.title) && <p className="font-semibold">{sec.title}</p>}
-          <RichTextView html={sec.details} />
-          {sec.note?.trim() ? <RichTextView html={sec.note} className="text-muted" /> : null}
+          <MarkupText text={sec.details} />
+          {sec.note?.trim() ? <MarkupText text={sec.note} className="text-muted" /> : null}
           {(sec.subsections ?? []).map((sub, si) => (
             <div key={si} className="mt-2 pl-2">
               {!isGenericTitle(sub.subtitle) && <p className="text-sm font-semibold">{sub.subtitle}</p>}
-              <RichTextView html={sub.details} />
-              {sub.note?.trim() ? <RichTextView html={sub.note} className="text-muted" /> : null}
+              <MarkupText text={sub.details} />
+              {sub.note?.trim() ? <MarkupText text={sub.note} className="text-muted" /> : null}
             </div>
           ))}
         </div>
@@ -46,7 +47,7 @@ export function KnowQuestions({ items }: { items: KnowQuestionItem[] }) {
     const term = q.trim().toLowerCase();
     const out: Array<{ key: string; book: string; chapter: string; items: KnowQuestionItem[] }> = [];
     for (const it of items) {
-      if (term && !`${it.body_bn ?? ''} ${it.body_en}`.toLowerCase().includes(term)) continue;
+      if (term && !richToPlain(`${it.body_bn ?? ''} ${it.body_en}`).toLowerCase().includes(term)) continue;
       const key = `${it.book_id ?? '-'}:${it.chapter_id ?? '-'}`;
       let g = out.find((x) => x.key === key);
       if (!g) {
@@ -94,11 +95,24 @@ export function KnowQuestions({ items }: { items: KnowQuestionItem[] }) {
               const open = showAll || revealed.has(it.id);
               return (
                 <div key={it.link_id} className="rounded-xl border border-border bg-surface p-4 shadow-sm">
-                  <button type="button" onClick={() => toggle(it.id)} className="flex w-full items-start gap-3 text-left">
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => toggle(it.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggle(it.id);
+                      }
+                    }}
+                    className="flex w-full cursor-pointer items-start gap-3 text-left"
+                  >
                     <span className="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full bg-emerald-100 px-1.5 text-xs font-bold text-emerald-800">
                       {it.number}
                     </span>
-                    <span className="flex-1 text-sm font-medium leading-relaxed">{it.body_bn?.trim() || it.body_en}</span>
+                    <div className="min-w-0 flex-1 text-sm font-medium leading-relaxed">
+                      <MarkupText text={it.body_bn?.trim() || it.body_en} />
+                    </div>
                     {!it.is_published && <Badge variant="warning">Draft</Badge>}
                     {it.circulars.length > 0 && !open && (
                       <FileText className="h-4 w-4 shrink-0 text-indigo-600" aria-label="Has tagged circulars" />
@@ -106,7 +120,7 @@ export function KnowQuestions({ items }: { items: KnowQuestionItem[] }) {
                     <span className={cn('text-xs font-semibold', open ? 'text-muted' : 'text-primary')}>
                       {open ? 'Hide' : 'Answer'}
                     </span>
-                  </button>
+                  </div>
                   {open && (
                     <div className="mt-3 space-y-3 border-t border-border pt-3">
                       <AnswerBlocks sections={it.explanation_sections} />

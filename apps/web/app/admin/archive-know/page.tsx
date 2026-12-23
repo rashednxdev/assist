@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FileText, Plus, Search, X } from 'lucide-react';
-import type { ArchiveOverview, KnowCandidate, KnowQuestionItem, PolicyBookItem } from '@ibas/shared-types';
+import { richToPlain, type ArchiveOverview, type KnowCandidate, type KnowQuestionItem, type PolicyBookItem } from '@ibas/shared-types';
 import { apiFetch } from '@/lib/api-client';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -19,7 +19,7 @@ interface ChapterOption {
 }
 
 function questionText(q: { body_en: string; body_bn?: string }) {
-  return q.body_bn?.trim() || q.body_en;
+  return richToPlain(q.body_bn?.trim() || q.body_en);
 }
 
 export default function ArchiveKnowAdminPage() {

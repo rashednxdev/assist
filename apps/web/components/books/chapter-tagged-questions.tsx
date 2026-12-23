@@ -14,8 +14,6 @@ import { bookTheme } from '@/lib/book-theme';
 import type { QuestionEvalBrief } from '@/lib/evaluation-display';
 import { useAnswerRead } from '@/lib/use-answer-read';
 import { richToPlain } from '@ibas/shared-types';
-import { MarkupText } from '@/components/shared/markup-text';
-
 interface ChapterQuestionBrief {
   id: string;
   question_type_code: string;
@@ -212,7 +210,6 @@ export function ChapterTaggedQuestions({
                     <Badge variant="outline">{question.question_type_code}</Badge>
                     <Badge variant="secondary">{question.marks} marks</Badge>
                   </div>
-                  <div className="text-sm leading-relaxed"><MarkupText text={question.body_en} /></div>
                   <QuestionEvaluator questionId={selectedId} onUpdated={handleEvalUpdated} />
                   <div className="border-t border-[#e2e8f0] pt-4">
                     <h3 className="mb-2 text-sm font-semibold text-muted">Answer</h3>

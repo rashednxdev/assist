@@ -6,7 +6,7 @@ import { apiFetch } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/alert';
 import { ProgressSummary } from './progress-summary';
-import { richToPlain } from '@ibas/shared-types';
+import { MarkupText } from '@/components/shared/markup-text';
 
 interface PracticeStem {
   id: string;
@@ -125,9 +125,10 @@ export function QuestionEvaluator({ questionId, onUpdated }: QuestionEvaluatorPr
                   onChange={() => setSelectedOption(opt.id)}
                   className="mt-1"
                 />
-                <span>
-                  <strong className="uppercase">{opt.option_key}.</strong> {richToPlain(opt.option_text_en)}
-                </span>
+                <div className="min-w-0 flex-1">
+                  <strong className="uppercase">{opt.option_key}.</strong>{' '}
+                  <MarkupText text={opt.option_text_en} />
+                </div>
               </label>
             ))}
           </div>

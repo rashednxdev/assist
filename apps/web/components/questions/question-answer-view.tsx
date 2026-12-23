@@ -130,6 +130,14 @@ export function QuestionAnswerView({
 }: QuestionAnswerViewProps) {
   const explanation = explanation_sections ?? [];
   const modelAnswer = model_answer_sections ?? [];
+  const stemEn = body_en?.trim() ?? '';
+  const stemBn = body_bn?.trim() ?? '';
+  const secondaryStem =
+    stemBn && stemEn && stemBn !== stemEn && stemBn.replace(/\s+/g, ' ') !== stemEn.replace(/\s+/g, ' ')
+      ? stemBn
+      : !stemEn
+        ? stemBn
+        : '';
   const showStructuredExplanation = showAnswer && has_options && hasExplanationContent(explanation);
   const hasNestedComparison = modelAnswer.some((s) => hasComparisonTableContent(s.table));
   const showComparisonModel =
@@ -143,8 +151,8 @@ export function QuestionAnswerView({
   return (
     <div className="space-y-6">
       <section className="space-y-2 rounded-[14px] border border-[#e2e8f0] bg-white p-4 shadow-sm">
-        <TextBlock text={body_en} className="text-base font-semibold text-[#0f172a]" />
-        {body_bn?.trim() ? <TextBlock text={body_bn} className="text-[#64748b]" /> : null}
+        <TextBlock text={stemEn || stemBn} className="text-base font-semibold text-[#0f172a]" />
+        {secondaryStem && stemEn ? <TextBlock text={secondaryStem} className="text-[#64748b]" /> : null}
       </section>
 
       {has_options && options.length > 0 && (
@@ -153,6 +161,12 @@ export function QuestionAnswerView({
           <div className="space-y-2">
             {options.map((opt) => {
               const isCorrect = showAnswer && opt.is_correct;
+              const optionEn = opt.option_text_en?.trim() ?? '';
+              const optionBn = opt.option_text_bn?.trim() ?? '';
+              const optionSecondary =
+                optionBn && optionEn && optionBn !== optionEn && optionBn.replace(/\s+/g, ' ') !== optionEn.replace(/\s+/g, ' ')
+                  ? optionBn
+                  : '';
               return (
                 <div
                   key={opt.id ?? opt.option_key}
@@ -165,12 +179,12 @@ export function QuestionAnswerView({
                       {opt.option_key}.
                     </span>
                     <TextBlock
-                      text={opt.option_text_en}
+                      text={optionEn || optionBn}
                       className={`min-w-0 flex-1 ${isCorrect ? 'font-bold text-[#16a34a]' : 'text-[#0f172a]'}`}
                     />
                   </div>
-                  {opt.option_text_bn ? (
-                    <TextBlock text={opt.option_text_bn} className="mt-1 text-[#64748b]" />
+                  {optionSecondary ? (
+                    <TextBlock text={optionSecondary} className="mt-1 text-[#64748b]" />
                   ) : null}
                 </div>
               );

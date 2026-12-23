@@ -9,6 +9,7 @@ import { SwipeToRemove } from '@/components/saved/SwipeToRemove';
 import { useSavedShortcuts } from '@/hooks/useSavedShortcuts';
 import { removeSavedShortcut, type SavedShortcut } from '@/lib/saved-shortcuts';
 import { questionDetailHref } from '@/lib/question-routes';
+import { stripHtml } from '@/lib/book-display';
 import { ReadCountBadge, ReadFilterChips, matchesReadFilter, type ReadFilter } from '@/components/questions/ReadCountBadge';
 import { useAnswerHistory } from '@/hooks/useAnswerHistory';
 import { colors, spacing } from '@/theme';
@@ -187,7 +188,7 @@ export default function SavedQuestionsScreen() {
                   <View style={styles.body}>
                     <View style={styles.titleRow}>
                       <Text style={[styles.title, styles.titleText]} numberOfLines={3}>
-                        {item.title}
+                        {stripHtml(item.title)}
                       </Text>
                       <ReadCountBadge questionId={item.id} count={readCountById.get(item.id)} />
                       <RatingIndicator evaluation={evalMap.get(item.id)} />

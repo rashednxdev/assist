@@ -126,12 +126,21 @@ export function buildZoomGuestUiLockScript(allowSpeech: boolean): string {
     var styleId='proassist-guest-lock';
     var hostStyleId='proassist-host-only';
 
+    function meetingDocument(){
+      try{
+        var frame=document.querySelector('iframe[data-proassist-zoom]');
+        if(frame && frame.contentDocument) return frame.contentDocument;
+      }catch(e){}
+      return document;
+    }
+
     function ensureStyle(id, cssText){
-      var s=document.getElementById(id);
+      var doc=meetingDocument();
+      var s=doc.getElementById(id);
       if(!s){
-        s=document.createElement('style');
+        s=doc.createElement('style');
         s.id=id;
-        (document.head||document.documentElement).appendChild(s);
+        (doc.head||doc.documentElement).appendChild(s);
       }
       s.textContent=cssText;
     }
@@ -143,7 +152,7 @@ export function buildZoomGuestUiLockScript(allowSpeech: boolean): string {
     ].join(''));
 
     if(allow){
-      var old=document.getElementById(styleId);
+      var old=meetingDocument().getElementById(styleId);
       if(old) old.remove();
       if(window.__proassistVideoStopTimer){
         clearInterval(window.__proassistVideoStopTimer);
@@ -167,7 +176,7 @@ export function buildZoomGuestUiLockScript(allowSpeech: boolean): string {
 
     function clickMatching(pred){
       try{
-        var nodes=document.querySelectorAll('button,a,[role="button"],div[role="button"]');
+        var nodes=meetingDocument().querySelectorAll('button,a,[role="button"],div[role="button"]');
         for(var i=0;i<nodes.length;i++){
           var t=labelOf(nodes[i]);
           if(!t) continue;

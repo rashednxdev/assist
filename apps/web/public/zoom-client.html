@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ProAssist class</title>
+    <link rel="stylesheet" href="/zoom-sdk/ui/zoom-meetingsdk.css" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #0b1220;
+        color: #e2e8f0;
+        font-family: system-ui, sans-serif;
+      }
+      #status {
+        min-height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        text-align: center;
+        font-size: 14px;
+      }
+      #status[hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="status">Opening the class…</div>
+    <script src="/zoom-sdk/client-view.umd.min.js?v=6.10.5"></script>
+    <script src="/zoom-client.js?v=6.10.5h"></script>
+  </body>
+</html>

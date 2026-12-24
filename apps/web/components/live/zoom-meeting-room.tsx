@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -28,163 +28,75 @@ interface ZoomMeetingRoomProps {
 }
 
 type RoomStatus = 'joining' | 'live' | 'error';
-type ZoomMtgApi = (typeof import('@zoom/meetingsdk'))['ZoomMtg'];
+
+const CLASSROOM_SRC = '/zoom-client.html?v=6.10.5h';
+const JOIN_TIMEOUT_MS = 45000;
 
 /**
- * Client View is a page-wide singleton: init() may run once per page load, and React dev mode mounts
- * effects twice. A pending leave is scheduled on unmount and cancelled if the room remounts at once.
- */
-let activeMeeting: string | null = null;
-let pendingLeave: number | undefined;
-
-function zoomErrorMessage(err: unknown): string {
-  if (err && typeof err === 'object') {
-    const e = err as { errorMessage?: string; reason?: string; errorCode?: number; message?: string };
-    if (e.errorCode === 3712 || e.errorCode === 3705) {
-      return 'Zoom rejected the join signature. Check ZOOM_SDK_KEY / ZOOM_SDK_SECRET (Meeting SDK app) on the API.';
-    }
-    const text = e.errorMessage || e.reason || e.message;
-    if (text) return e.errorCode ? `${text} (Zoom ${e.errorCode})` : text;
-  }
-  return 'Could not open the classroom. Please try again.';
-}
-
-function setZoomRootVisible(visible: boolean) {
-  const root = document.getElementById('zmmtg-root');
-  if (root) root.style.display = visible ? 'block' : 'none';
-}
-
-function currentZoomUser(payload: unknown): { userId?: number; userName?: string } {
-  if (!payload || typeof payload !== 'object') return {};
-  const root = payload as {
-    result?: { currentUser?: { userId?: number; userName?: string }; userId?: number; userName?: string };
-    currentUser?: { userId?: number; userName?: string };
-    userId?: number;
-    userName?: string;
-  };
-  const user = root.result?.currentUser ?? root.currentUser ?? root.result ?? root;
-  return { userId: user.userId, userName: user.userName };
-}
-
-/** Zoom labels a ZAK host with the Zoom account name. Rename so guests see the assigned host name. */
-function showAssignedHostName(ZoomMtg: ZoomMtgApi, hostName: string, attempt = 0) {
-  const wanted = hostName.trim();
-  if (!wanted) return;
-  ZoomMtg.getCurrentUser({
-    success: (payload: unknown) => {
-      const current = currentZoomUser(payload);
-      if (!current.userId || !current.userName) {
-        if (attempt < 6) window.setTimeout(() => showAssignedHostName(ZoomMtg, wanted, attempt + 1), 700);
-        return;
-      }
-      if (current.userName.trim() === wanted) return;
-      ZoomMtg.rename({
-        userId: current.userId,
-        oldName: current.userName,
-        newName: wanted,
-        error: () => {
-          if (attempt < 6) window.setTimeout(() => showAssignedHostName(ZoomMtg, wanted, attempt + 1), 900);
-        },
-      });
-    },
-    error: () => {
-      if (attempt < 6) window.setTimeout(() => showAssignedHostName(ZoomMtg, wanted, attempt + 1), 700);
-    },
-  });
-}
-
-/**
- * Joins inside ProAssist with the Zoom Meeting SDK (Client View) — never the external zoom.us page,
- * so there is no Zoom login. Hosts get full Zoom host controls (mute, admit, remove) via the ZAK.
+ * Meeting SDK Client View needs React 18. The app runs React 19, which crashes the SDK
+ * (`ReactCurrentBatchConfig`) and leaves a black screen. The classroom therefore opens in
+ * `/zoom-client.html`, which loads Zoom's own React 18 build.
  */
 export function ZoomMeetingRoom({ config, onError, onLeave }: ZoomMeetingRoomProps) {
+  const iframeRef = useRef<HTMLIFrameElement>(null);
   const [status, setStatus] = useState<RoomStatus>('joining');
   const [message, setMessage] = useState('');
 
   useEffect(() => {
-    let cancelled = false;
-    const meetingNumber = String(config.meetingNumber).replace(/\D/g, '');
+    let joinTimer = 0;
+    const leaveUrl = config.leaveUrl ?? `${window.location.origin}/zoom-client.html?left=1`;
 
     function fail(text: string) {
-      if (cancelled) return;
-      activeMeeting = null;
-      setZoomRootVisible(false);
+      window.clearTimeout(joinTimer);
       setStatus('error');
       setMessage(text);
       onError?.(text);
     }
 
-    window.clearTimeout(pendingLeave);
     if (!config.sdkKey?.trim() || !config.signature?.trim()) {
       fail('In-app class is not set up yet: the API needs ZOOM_SDK_KEY and ZOOM_SDK_SECRET (Zoom Meeting SDK app).');
       return;
     }
-    if (activeMeeting === meetingNumber) {
-      // Dev-mode remount of the same room: the first mount's join is still in progress / live.
-      setStatus('live');
-      return () => {
-        cancelled = true;
-      };
-    }
-    activeMeeting = meetingNumber;
 
-    void (async () => {
-      let ZoomMtg: ZoomMtgApi;
-      try {
-        // Imported lazily: the SDK appends its overlay elements to <body> as soon as it loads.
-        ({ ZoomMtg } = await import('@zoom/meetingsdk'));
-        ZoomMtg.preLoadWasm();
-        ZoomMtg.prepareWebSDK();
-      } catch (err) {
-        fail(zoomErrorMessage(err));
-        return;
-      }
-      if (cancelled) return;
+    joinTimer = window.setTimeout(() => {
+      fail('The class screen stayed blank. Reload the page and join again.');
+    }, JOIN_TIMEOUT_MS);
 
-      const isHost = config.role === 'host' && Boolean(config.zak?.trim());
-      setZoomRootVisible(true);
-      ZoomMtg.init({
-        leaveUrl: config.leaveUrl ?? window.location.href,
-        patchJsMedia: true,
-        leaveOnPageUnload: true,
-        disableInvite: true,
-        // Guests never see the meeting ID / passcode, so they cannot rejoin outside ProAssist.
-        meetingInfo: isHost ? ['topic', 'host', 'mn', 'pwd', 'participant'] : ['topic', 'host', 'participant'],
-        success: () => {
-          ZoomMtg.join({
-            sdkKey: config.sdkKey,
-            signature: config.signature!,
-            meetingNumber,
-            passWord: config.password ?? '',
-            userName:
-              (isHost ? config.hostDisplayName?.trim() : '') ||
-              config.userName.trim() ||
-              (isHost ? 'Host' : 'Guest'),
-            ...(config.userEmail ? { userEmail: config.userEmail } : {}),
-            ...(isHost ? { zak: config.zak!.trim() } : {}),
-            success: () => {
-              if (!cancelled) setStatus('live');
-              if (isHost) {
-                showAssignedHostName(ZoomMtg, config.hostDisplayName?.trim() || config.userName);
-              }
-            },
-            error: (err: unknown) => fail(zoomErrorMessage(err)),
-          });
+    function sendConfig() {
+      const frame = iframeRef.current?.contentWindow;
+      if (!frame) return;
+      frame.postMessage(
+        {
+          type: 'proassist-zoom-join',
+          config: { ...config, leaveUrl },
         },
-        error: (err: unknown) => fail(zoomErrorMessage(err)),
-      });
-    })();
+        window.location.origin,
+      );
+    }
+
+    function onMessage(event: MessageEvent) {
+      if (event.origin !== window.location.origin) return;
+      if (event.source !== iframeRef.current?.contentWindow) return;
+      const data = event.data as { type?: string; message?: string } | null;
+      if (!data?.type) return;
+      if (data.type === 'zoom-ready') sendConfig();
+      if (data.type === 'zoom-live') {
+        window.clearTimeout(joinTimer);
+        setStatus('live');
+      }
+      if (data.type === 'zoom-error') fail(data.message || 'Could not open the classroom. Please try again.');
+      if (data.type === 'zoom-leave') {
+        window.clearTimeout(joinTimer);
+        onLeave?.();
+      }
+    }
+
+    window.addEventListener('message', onMessage);
+    sendConfig();
 
     return () => {
-      cancelled = true;
-      pendingLeave = window.setTimeout(() => {
-        if (activeMeeting !== meetingNumber) return;
-        activeMeeting = null;
-        void import('@zoom/meetingsdk')
-          .then(({ ZoomMtg }) => ZoomMtg.leaveMeeting({}))
-          .catch(() => undefined);
-        setZoomRootVisible(false);
-      }, 0);
+      window.clearTimeout(joinTimer);
+      window.removeEventListener('message', onMessage);
     };
     // Re-join only when the meeting identity changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -208,13 +120,35 @@ export function ZoomMeetingRoom({ config, onError, onLeave }: ZoomMeetingRoomPro
   }
 
   return (
-    <div className="flex min-h-[220px] items-center justify-center gap-2 rounded-xl bg-slate-950 p-4 text-sm text-white/90">
-      <Loader2 className="h-4 w-4 animate-spin" />
-      {status === 'joining'
-        ? config.role === 'host'
-          ? 'Starting the class inside ProAssist…'
-          : 'Joining the class inside ProAssist… (only mic/camera permission may appear)'
-        : 'Class is open in the full-screen Zoom view.'}
+    <div className="relative min-h-[220px] overflow-hidden rounded-xl bg-slate-950">
+      <div className="flex min-h-[220px] items-center justify-center gap-2 p-4 text-sm text-white/90">
+        <Loader2 className="h-4 w-4 animate-spin" />
+        {status === 'joining'
+          ? config.role === 'host'
+            ? 'Starting the class inside ProAssist…'
+            : 'Joining the class inside ProAssist… (only mic/camera permission may appear)'
+          : 'Class is open in the full-screen Zoom view.'}
+      </div>
+      <iframe
+        ref={iframeRef}
+        title="ProAssist classroom"
+        src={CLASSROOM_SRC}
+        data-proassist-zoom="1"
+        allow="camera; microphone; display-capture; autoplay; fullscreen"
+        className="fixed inset-0 z-[80] h-screen w-screen border-0 bg-black"
+        onLoad={() => {
+          iframeRef.current?.contentWindow?.postMessage(
+            {
+              type: 'proassist-zoom-join',
+              config: {
+                ...config,
+                leaveUrl: config.leaveUrl ?? `${window.location.origin}/zoom-client.html?left=1`,
+              },
+            },
+            window.location.origin,
+          );
+        }}
+      />
     </div>
   );
 }

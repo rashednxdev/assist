@@ -748,6 +748,15 @@ export const consumeSalaryBillSchema = recordArrearsCalcSchema.extend({
   stamp_duty: z.number().min(0).max(100).optional(),
   /** A validated SSLCommerz ARREAR_BILL payment that covers this download instead of an approved bill. */
   payment_tran_id: z.string().trim().min(6).max(64).optional(),
+  housing_status: z.enum(['hra_eligible', 'govt_accommodation']).optional(),
+  hra_area: z.enum(['dhaka', 'major_city', 'other']).optional(),
+  substantive_grade: z.number().int().min(1).max(20).nullable().optional(),
+  joining_date: z.string().trim().max(10).optional(),
+  employee: z.string().trim().max(120).optional(),
+  designation: z.string().trim().max(120).optional(),
+  office: z.string().trim().max(200).optional(),
+  nid: z.string().trim().max(20).optional(),
+  operation_code: z.string().trim().max(7).optional(),
 });
 export type ConsumeSalaryBillDto = z.infer<typeof consumeSalaryBillSchema>;
 
@@ -844,6 +853,19 @@ export interface SalaryBillUsageRecord {
   months: string[];
   net_total: number;
   created_at: string;
+  /** How this download was covered the first time. */
+  source?: 'paid' | 'approved' | 'free' | 'admin';
+  payment_tran_id?: string | null;
+  stamp_duty?: number;
+  housing_status?: 'hra_eligible' | 'govt_accommodation';
+  hra_area?: 'dhaka' | 'major_city' | 'other';
+  substantive_grade?: number | null;
+  joining_date?: string;
+  employee?: string;
+  designation?: string;
+  office?: string;
+  nid?: string;
+  operation_code?: string;
 }
 
 export interface SalaryContactsRecord {

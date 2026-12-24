@@ -35,6 +35,7 @@ import {
   arrearPeriodStart,
   arrearMonthOptions,
   asksJoiningDate,
+  isPayGrade,
   asksSubstantiveGrade,
   continuingDrawnBasic,
   isIsoDate,
@@ -58,7 +59,6 @@ import {
   type PaymentsConfig,
   type SslcommerzInitResult,
   PAYMENT_RETURN_PARAMS,
-  salaryCanSeeDownloads,
   salaryArrearTrGrade,
   salaryTrFormNo,
 } from '@ibas/shared-types';
@@ -137,6 +137,8 @@ interface PayReturnState {
 
 const PAY_RETURN_KEY = 'salary-pay-return-v1';
 const PAID_BILL_KEY = 'salary-paid-bill-v1';
+const PAY_SNAPSHOT_PREFIX = 'salary-pay-snap-v1:';
+const DOWNLOAD_TRAN_PARAM = 'download_tran';
 
 function readSession<T>(key: string): T | null {
   try {
@@ -154,6 +156,33 @@ function writeSession(key: string, value: unknown) {
   } catch {
     // Private mode: the bill still downloads, it just cannot be restored after a refresh.
   }
+}
+
+function snapshotKey(tranId: string) {
+  return `${PAY_SNAPSHOT_PREFIX}${tranId}`;
+}
+
+function readSnapshot(tranId: string): PayReturnState | null {
+  try {
+    const raw = localStorage.getItem(snapshotKey(tranId));
+    return raw ? (JSON.parse(raw) as PayReturnState) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSnapshot(tranId: string, value: PayReturnState | null) {
+  try {
+    if (value == null) localStorage.removeItem(snapshotKey(tranId));
+    else localStorage.setItem(snapshotKey(tranId), JSON.stringify(value));
+  } catch {
+    // History download can still rebuild from the payment record.
+  }
+}
+
+function clearPaidDownloadState() {
+  writeSession(PAID_BILL_KEY, null);
+  writeSession(PAY_RETURN_KEY, null);
 }
 
 const SHOW_ALLOWANCES = false;
@@ -701,6 +730,7 @@ export default function SalaryOn2026Page() {
   const [paySummary, setPaySummary] = useState<{ kind: SalaryBillKind; info: SalaryPrintInfo } | null>(null);
   const [paidBill, setPaidBill] = useState<PaidBill | null>(null);
   const [pendingPaid, setPendingPaid] = useState<PaidBill | null>(null);
+  const consumedPendingPdf = useRef<string | null>(null);
   const [payNotice, setPayNotice] = useState<{ tone: 'info' | 'success' | 'error'; text: string } | null>(null);
   const [payConfig, setPayConfig] = useState<PaymentsConfig | null>(null);
   const [staffPayReturn, setStaffPayReturn] = useState<{ tran_id: string; status: string } | null>(null);
@@ -1015,16 +1045,27 @@ export default function SalaryOn2026Page() {
     return () => window.clearTimeout(timer);
   }, [printMode, grade, trFormNo]);
 
-  async function downloadTrForm(employee: string) {
+  async function downloadTrForm(employee: string, tranId?: string): Promise<boolean> {
     setDownloading(true);
     try {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      const root = document.querySelector<HTMLElement>('.salary-tr-form');
+      let root: HTMLElement | null = null;
+      for (let attempt = 0; attempt < 10; attempt++) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        root = document.querySelector<HTMLElement>('.salary-tr-form');
+        if (root?.querySelector('.tr-page')) break;
+        root = null;
+        await new Promise((resolve) => setTimeout(resolve, 120));
+      }
       if (!root) throw new Error('Form not ready');
-      await downloadFormPdf(root, pdfFileName(`TR Form ${trFormNo}`, 'Arrears', employee, `Grade ${grade ?? ''}`));
+      await downloadFormPdf(
+        root,
+        pdfFileName(`TR Form ${trFormNo}`, 'Arrears', employee, `Grade ${grade ?? ''}`, tranId ?? ''),
+      );
+      return true;
     } catch {
       setBillError(t.downloadFailed);
       setPrintMode('trform');
+      return false;
     } finally {
       setDownloading(false);
     }
@@ -1105,6 +1146,15 @@ export default function SalaryOn2026Page() {
             months: billMonths,
             net_total: arrearResult.total_net_arrear,
             stamp_duty: kind !== 'arrears_pdf' && deductStamp ? STAMP_DUTY : 0,
+            housing_status: housingStatus,
+            ...(hraArea ? { hra_area: hraArea } : {}),
+            substantive_grade: substantiveGrade,
+            ...(joiningDate ? { joining_date: joiningDate } : {}),
+            employee: info.employee,
+            designation: info.designation,
+            office: info.office,
+            nid: info.nid,
+            operation_code: info.operationCode,
           },
           return_path: '/salary',
           client: 'web',
@@ -1124,7 +1174,11 @@ export default function SalaryOn2026Page() {
         deductStamp,
         printInfo: info,
       };
+      clearPaidDownloadState();
+      setPaidBill(null);
+      setPendingPaid(null);
       writeSession(PAY_RETURN_KEY, saved);
+      writeSnapshot(res.data.tran_id, saved);
       window.location.assign(res.data.gateway_url);
     } catch (err) {
       setPaying(false);
@@ -1137,69 +1191,161 @@ export default function SalaryOn2026Page() {
    * Records the download (approved quota, prepaid range credits, free T.R. Form, or a single paid
    * transaction) and saves the PDF. Without any of those, the single-bill payment opens.
    */
+  function billRestoreBody(kind: SalaryBillKind, info: SalaryPrintInfo) {
+    return {
+      kind,
+      grade: grade!,
+      old_pay: oldPay,
+      months: billMonths,
+      net_total: arrearResult?.total_net_arrear ?? 0,
+      stamp_duty: kind !== 'arrears_pdf' && deductStamp ? STAMP_DUTY : 0,
+      housing_status: housingStatus,
+      ...(hraArea ? { hra_area: hraArea } : {}),
+      substantive_grade: substantiveGrade,
+      ...(joiningDate ? { joining_date: joiningDate } : {}),
+      employee: info.employee,
+      designation: info.designation,
+      office: info.office,
+      nid: info.nid,
+      operation_code: info.operationCode,
+    };
+  }
+
   async function downloadBill(kind: SalaryBillKind, info: SalaryPrintInfo, paidTranId?: string) {
     if (!arrearResult || !grade) return;
     const tranId = paidTranId ?? paidFor(kind)?.tran_id;
-    if (!tranId && !coveredByAccess(kind)) {
-      setPaySummary({ kind, info });
-      return;
-    }
     setBillError('');
-    try {
-      const res = await apiFetch<{ data: SalaryBillAccessRecord }>('/salary/bills', {
-        method: 'POST',
-        body: JSON.stringify({
-          kind,
-          grade,
-          old_pay: oldPay,
-          months: billMonths,
-          net_total: arrearResult.total_net_arrear,
-          stamp_duty: kind !== 'arrears_pdf' && deductStamp ? STAMP_DUTY : 0,
-          ...(tranId ? { payment_tran_id: tranId } : {}),
-        }),
-      });
-      setBillAccess(res.data);
-    } catch (err) {
-      if (
-        !tranId &&
-        err instanceof ApiError &&
-        (err.code === SALARY_BILL_LIMIT_CODE || err.code === SALARY_BILL_PAYMENT_CODE)
-      ) {
-        await loadBillAccess();
-        setPaySummary({ kind, info });
-        return;
+    // A failed PDF after the bill was already charged can be saved again without using another bill.
+    const pendingKey = billKey(kind);
+    if (consumedPendingPdf.current !== pendingKey) {
+      try {
+        const res = await apiFetch<{ data: SalaryBillAccessRecord }>('/salary/bills', {
+          method: 'POST',
+          body: JSON.stringify({
+            ...billRestoreBody(kind, info),
+            ...(tranId ? { payment_tran_id: tranId } : {}),
+          }),
+        });
+        setBillAccess(res.data);
+        consumedPendingPdf.current = pendingKey;
+      } catch (err) {
+        if (tranId && err instanceof ApiError && /not found/i.test(err.message)) {
+          setPaidBill(null);
+          writeSession(PAID_BILL_KEY, null);
+          try {
+            const res = await apiFetch<{ data: SalaryBillAccessRecord }>('/salary/bills', {
+              method: 'POST',
+              body: JSON.stringify(billRestoreBody(kind, info)),
+            });
+            setBillAccess(res.data);
+            consumedPendingPdf.current = pendingKey;
+          } catch (retryErr) {
+            if (
+              retryErr instanceof ApiError &&
+              (retryErr.code === SALARY_BILL_LIMIT_CODE || retryErr.code === SALARY_BILL_PAYMENT_CODE)
+            ) {
+              await loadBillAccess();
+              setPaySummary({ kind, info });
+              return;
+            }
+            setBillError(retryErr instanceof Error ? retryErr.message : t.calcError);
+            return;
+          }
+        } else if (
+          err instanceof ApiError &&
+          (err.code === SALARY_BILL_LIMIT_CODE || err.code === SALARY_BILL_PAYMENT_CODE)
+        ) {
+          await loadBillAccess();
+          setPaySummary({ kind, info });
+          return;
+        } else {
+          setBillError(err instanceof Error ? err.message : t.calcError);
+          return;
+        }
       }
-      setBillError(err instanceof Error ? err.message : t.calcError);
+    }
+    if (kind === 'arrears_pdf') {
+      setPrintMode('arrears');
+      consumedPendingPdf.current = null;
+      if (tranId) {
+        setPaidBill(null);
+        writeSession(PAID_BILL_KEY, null);
+      }
       return;
     }
-    if (kind === 'arrears_pdf') setPrintMode('arrears');
-    else await downloadTrForm(info.employee);
+    const saved = await downloadTrForm(info.employee, tranId);
+    if (saved) {
+      consumedPendingPdf.current = null;
+      if (tranId) {
+        setPaidBill(null);
+        writeSession(PAID_BILL_KEY, null);
+      }
+    }
   }
 
-  async function confirmPaid(bill: PaidBill) {
-    setPayNotice({ tone: 'info', text: t.payVerifying });
-    for (let attempt = 0; attempt < 6; attempt++) {
+  async function pollPayment(tranId: string): Promise<PaymentTransactionRecord | null> {
+    for (let attempt = 0; attempt < 12; attempt++) {
       try {
         const res = await apiFetch<{ data: PaymentTransactionRecord }>(
-          `/payments/transactions/${encodeURIComponent(bill.tran_id)}`,
+          `/payments/transactions/${encodeURIComponent(tranId)}`,
         );
-        if (res.data.status === 'VALID') {
-          setPaidBill(bill);
-          writeSession(PAID_BILL_KEY, bill);
-          setPayNotice({ tone: 'success', text: t.paySuccess });
-          setPendingPaid(bill);
-          return;
-        }
-        if (res.data.status !== 'PENDING') {
-          setPayNotice({ tone: 'error', text: res.data.failure_reason || t.payFailed });
-          return;
-        }
-      } catch {
+        if (res.data.status !== 'PENDING') return res.data;
+      } catch (err) {
+        if (err instanceof ApiError && /not found/i.test(err.message)) return null;
         // Keep polling; the gateway can take a few seconds to settle.
       }
       await new Promise((resolve) => setTimeout(resolve, 2500));
     }
-    setPayNotice({ tone: 'error', text: t.payPending });
+    return null;
+  }
+
+  function applyPayReturn(saved: PayReturnState) {
+    setGrade(saved.grade);
+    setOldPay(saved.oldPay);
+    setHousingStatus(saved.housingStatus);
+    setHraArea(saved.hraArea);
+    setSubstantiveGrade(saved.substantiveGrade);
+    setJoiningDateInput(saved.joiningDateInput);
+    setExceptional(saved.exceptional);
+    setArrearMonths(saved.arrearMonths);
+    setBillDuration(saved.billDuration);
+    setDeductStamp(saved.deductStamp);
+    setPrintInfo(saved.printInfo);
+    setShowArrears(true);
+    scrollTo(arrearsRef);
+  }
+
+  function restoreFromPayment(tran: PaymentTransactionRecord): PaidBill | null {
+    const bill = tran.salary_bill;
+    if (!bill || !isPayGrade(bill.grade)) return null;
+    const paid: PaidBill = {
+      tran_id: tran.tran_id,
+      kind: bill.kind,
+      key: `${bill.kind}|${bill.grade}|${bill.old_pay}|${[...bill.months].sort().join(',')}`,
+    };
+    setGrade(bill.grade);
+    setOldPay(bill.old_pay);
+    if (bill.housing_status) setHousingStatus(bill.housing_status);
+    if (bill.hra_area) setHraArea(bill.hra_area);
+    if (bill.substantive_grade !== undefined) {
+      setSubstantiveGrade(
+        bill.substantive_grade != null && isPayGrade(bill.substantive_grade) ? bill.substantive_grade : null,
+      );
+    }
+    if (bill.joining_date) setJoiningDateInput(bill.joining_date);
+    setArrearMonths(bill.months);
+    setDeductStamp((bill.stamp_duty ?? 0) > 0);
+    setPrintInfo((prev) => ({
+      ...prev,
+      employee: bill.employee || prev.employee,
+      designation: bill.designation || prev.designation,
+      office: bill.office || prev.office,
+      nid: bill.nid || prev.nid,
+      operationCode: bill.operation_code || prev.operationCode,
+    }));
+    setShowArrears(true);
+    scrollTo(arrearsRef);
+    return paid;
   }
 
   useEffect(() => {
@@ -1208,80 +1354,106 @@ export default function SalaryOn2026Page() {
       .catch(() => setPayConfig(null));
     setPaidBill(readSession<PaidBill>(PAID_BILL_KEY));
 
-    const params = new URLSearchParams(window.location.search);
-    const tranId = params.get(PAYMENT_RETURN_PARAMS.tranId);
-    const status = params.get(PAYMENT_RETURN_PARAMS.status);
-    if (!tranId || !status) return;
-    window.history.replaceState(null, '', window.location.pathname);
-    if (readSession<string>(SALARY_STAFF_PAY_KEY) === tranId) {
-      writeSession(SALARY_STAFF_PAY_KEY, null);
-      setArrearMonths(openingArrearMonths());
-      setShowStaff(true);
-      setStaffPayReturn({ tran_id: tranId, status });
-      scrollTo(staffRef);
-      return;
-    }
-    if (readSession<string>(SALARY_BILL_PACK_PAY_KEY) === tranId) {
-      writeSession(SALARY_BILL_PACK_PAY_KEY, null);
+    const handleReturn = () => {
+      const params = new URLSearchParams(window.location.search);
+      const downloadTran = params.get(DOWNLOAD_TRAN_PARAM);
+      const tranId = params.get(PAYMENT_RETURN_PARAMS.tranId) || downloadTran;
+      const status = params.get(PAYMENT_RETURN_PARAMS.status) || (downloadTran ? 'success' : null);
+      if (!tranId || !status) return;
+      window.history.replaceState(null, '', window.location.pathname);
+
       void (async () => {
-        if (status === 'success') {
-          setPayNotice({ tone: 'info', text: t.payVerifying });
-          for (let attempt = 0; attempt < 6; attempt++) {
-            try {
-              const res = await apiFetch<{ data: PaymentTransactionRecord }>(
-                `/payments/transactions/${encodeURIComponent(tranId)}`,
-              );
-              if (res.data.status === 'VALID') {
-                await loadBillAccess();
-                const credits = res.data.bill_credits ?? 0;
-                setPayNotice({
-                  tone: 'success',
-                  text: credits > 0 ? t.billPaySuccess(num(credits)) : t.paySuccess,
-                });
-                return;
-              }
-              if (res.data.status !== 'PENDING') {
-                setPayNotice({ tone: 'error', text: res.data.failure_reason || t.payFailed });
-                return;
-              }
-            } catch {
-              // keep polling
-            }
-            await new Promise((resolve) => setTimeout(resolve, 2500));
-          }
-          setPayNotice({ tone: 'error', text: t.payPending });
-        } else if (status === 'cancelled') {
-          setPayNotice({ tone: 'error', text: t.payCancelled });
-        } else {
-          setPayNotice({ tone: 'error', text: t.payFailed });
+        const saved = readSession<PayReturnState>(PAY_RETURN_KEY);
+        const snapshot = readSnapshot(tranId);
+        const restored = saved?.bill.tran_id === tranId ? saved : snapshot?.bill.tran_id === tranId ? snapshot : null;
+        if (saved?.bill.tran_id === tranId) writeSession(PAY_RETURN_KEY, null);
+
+        let serviceType: PaymentTransactionRecord['service_type'] | null = null;
+        try {
+          const res = await apiFetch<{ data: PaymentTransactionRecord }>(
+            `/payments/transactions/${encodeURIComponent(tranId)}`,
+          );
+          serviceType = res.data.service_type;
+        } catch {
+          serviceType = null;
         }
+
+        const staffReturn =
+          serviceType === 'STAFF_ARREAR_BILL' || readSession<string>(SALARY_STAFF_PAY_KEY) === tranId;
+        const packReturn =
+          serviceType === 'ARREAR_BILL_PACK' || readSession<string>(SALARY_BILL_PACK_PAY_KEY) === tranId;
+
+        if (staffReturn) {
+          writeSession(SALARY_STAFF_PAY_KEY, null);
+          setArrearMonths(openingArrearMonths());
+          setShowStaff(true);
+          setStaffPayReturn({ tran_id: tranId, status });
+          scrollTo(staffRef);
+          return;
+        }
+        if (packReturn) {
+          writeSession(SALARY_BILL_PACK_PAY_KEY, null);
+          if (status === 'success') {
+            setPayNotice({ tone: 'info', text: t.payVerifying });
+            const tran = await pollPayment(tranId);
+            if (tran?.status === 'VALID') {
+              await loadBillAccess();
+              const credits = tran.bill_credits ?? 0;
+              setPayNotice({
+                tone: 'success',
+                text: credits > 0 ? t.billPaySuccess(num(credits)) : t.paySuccess,
+              });
+              return;
+            }
+            if (tran && tran.status !== 'PENDING') {
+              setPayNotice({ tone: 'error', text: tran.failure_reason || t.payFailed });
+              return;
+            }
+            setPayNotice({ tone: 'error', text: t.payPending });
+          } else if (status === 'cancelled') {
+            setPayNotice({ tone: 'error', text: t.payCancelled });
+          } else {
+            setPayNotice({ tone: 'error', text: t.payFailed });
+          }
+          return;
+        }
+
+        if (restored) applyPayReturn(restored);
+        if (status !== 'success') {
+          setPayNotice({ tone: 'error', text: status === 'cancelled' ? t.payCancelled : t.payFailed });
+          return;
+        }
+
+        setPayNotice({ tone: 'info', text: t.payVerifying });
+        const tran = await pollPayment(tranId);
+        if (!tran) {
+          setPayNotice({ tone: 'error', text: t.payPending });
+          return;
+        }
+        if (tran.status !== 'VALID' || tran.service_type !== 'ARREAR_BILL') {
+          setPayNotice({ tone: 'error', text: tran.failure_reason || t.payFailed });
+          return;
+        }
+        const paid = restored?.bill ?? restoreFromPayment(tran);
+        if (!paid) {
+          setPayNotice({ tone: 'error', text: t.payFailed });
+          return;
+        }
+        if (!restored) restoreFromPayment(tran);
+        setPaidBill(paid);
+        writeSession(PAID_BILL_KEY, paid);
+        setPayNotice({ tone: 'success', text: t.paySuccess });
+        setPendingPaid(paid);
       })();
-      return;
-    }
-    const saved = readSession<PayReturnState>(PAY_RETURN_KEY);
-    writeSession(PAY_RETURN_KEY, null);
-    if (saved?.bill.tran_id === tranId) {
-      setGrade(saved.grade);
-      setOldPay(saved.oldPay);
-      setHousingStatus(saved.housingStatus);
-      setHraArea(saved.hraArea);
-      setSubstantiveGrade(saved.substantiveGrade);
-      setJoiningDateInput(saved.joiningDateInput);
-      setExceptional(saved.exceptional);
-      setArrearMonths(saved.arrearMonths);
-      setBillDuration(saved.billDuration);
-      setDeductStamp(saved.deductStamp);
-      setPrintInfo(saved.printInfo);
-      setShowArrears(true);
-      scrollTo(arrearsRef);
-    }
-    if (status === 'success') {
-      if (saved?.bill.tran_id === tranId) void confirmPaid(saved.bill);
-      else setPayNotice({ tone: 'info', text: t.paySuccess });
-    } else {
-      setPayNotice({ tone: 'error', text: status === 'cancelled' ? t.payCancelled : t.payFailed });
-    }
-    // Runs once on load to pick up the gateway's return.
+    };
+
+    handleReturn();
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) handleReturn();
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+    // Runs on load to pick up the gateway return or a history download.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1289,10 +1461,11 @@ export default function SalaryOn2026Page() {
     if (!pendingPaid || !arrearResult || !grade) return;
     // The restored inputs must rebuild the bill that was paid for before it is downloaded.
     if (billKey(pendingPaid.kind) !== pendingPaid.key) return;
+    const paid = pendingPaid;
     setPendingPaid(null);
-    void downloadBill(pendingPaid.kind, printInfo, pendingPaid.tran_id);
+    void downloadBill(paid.kind, printInfo, paid.tran_id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingPaid, arrearResult, grade]);
+  }, [pendingPaid, arrearResult, grade, billMonths]);
 
   function openApprovedTrForm() {
     if (isFreeTrDownload()) {
@@ -1404,21 +1577,27 @@ export default function SalaryOn2026Page() {
             <Share2 className="h-4 w-4 text-[#1566b8]" />
             {t.shareBtn}
           </Button>
-          {billAccess && salaryCanSeeDownloads(billAccess) ? (
-            <Link
-              href="/salary/downloads"
-              aria-label={t.myDownloadsBtn}
-              title={t.myDownloadsBtn}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0a2f5b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1566b8]"
-            >
-              <History className="h-4 w-4" />
-              <span>{t.myDownloadsBtn}</span>
-            </Link>
-          ) : null}
+          <Link
+            href="/salary/downloads"
+            aria-label={t.myDownloadsBtn}
+            title={t.myDownloadsBtn}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0a2f5b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1566b8]"
+          >
+            <History className="h-4 w-4" />
+            <span>{t.myDownloadsBtn}</span>
+          </Link>
         </div>
       </div>
 
       <div className="salary-page-main w-full space-y-6 xl:space-y-0">
+        {payNotice ? (
+          <Alert
+            variant={payNotice.tone === 'error' ? 'error' : payNotice.tone === 'success' ? 'success' : 'info'}
+            className="print:hidden"
+          >
+            {payNotice.text}
+          </Alert>
+        ) : null}
         <SalaryPrintMeta t={t} info={printInfo} preparedOn={preparedOn} />
 
         <aside className="salary-help-rail salary-print-hide">
@@ -1850,16 +2029,7 @@ export default function SalaryOn2026Page() {
                 paid: Boolean(paidFor(trKind)),
                 sandbox: payConfig?.sandbox ?? false,
               }}
-              notice={
-                payNotice ? (
-                  <Alert
-                    variant={payNotice.tone === 'error' ? 'error' : payNotice.tone === 'success' ? 'success' : 'info'}
-                    className="print:hidden"
-                  >
-                    {payNotice.text}
-                  </Alert>
-                ) : null
-              }
+              notice={null}
               accessPanel={
                 <>
                   <SalaryBillAccessPanel

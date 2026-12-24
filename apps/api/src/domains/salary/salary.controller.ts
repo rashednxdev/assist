@@ -298,6 +298,11 @@ export async function myPrintReportHandler(req: AuthRequest, res: Response): Pro
   res.json({ data: await accessService.myPrintReport(authUser(req), req.query) });
 }
 
+export async function listMyBillDownloadsHandler(req: AuthRequest, res: Response): Promise<void> {
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ data: await accessService.listMyBillDownloads(authUser(req).id) });
+}
+
 export async function adminPrintReportHandler(req: AuthRequest, res: Response): Promise<void> {
   res.json({ data: await accessService.salaryPrintReport(req.query) });
 }

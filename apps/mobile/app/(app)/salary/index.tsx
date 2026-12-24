@@ -207,6 +207,7 @@ export default function SalaryOn2026Screen() {
   const { user } = useAuth();
   const scrollRef = useRef<ScrollView>(null);
   const inputsY = useRef(0);
+  const consumedPendingPdf = useRef<string | null>(null);
   const [locale, setLocale] = useState<CalcLocale>('bn');
   const [grade, setGrade] = useState<PayGrade>(5);
   const [oldPay, setOldPay] = useState<number>(NPS_2015[5][5]!);
@@ -324,6 +325,7 @@ export default function SalaryOn2026Screen() {
     }
     const bill = trBill(trDraft);
     const paid = paidBill?.key === billKey(bill) ? paidBill.tran_id : undefined;
+    if (!paid) setPaidBill(null);
     setDownloading(true);
     if (!paid) {
       try {
@@ -373,7 +375,22 @@ export default function SalaryOn2026Screen() {
             setDownloading(false);
             return;
           }
-          const session = await startSslcommerz({ purpose: 'salary_bill', bill });
+          setPaidBill(null);
+          const session = await startSslcommerz({
+            purpose: 'salary_bill',
+            bill: {
+              ...bill,
+              housing_status: housingStatus,
+              hra_area: hraArea,
+              substantive_grade: substantiveGrade,
+              ...(joiningDate ? { joining_date: joiningDate } : {}),
+              employee: trName.trim(),
+              designation: trPost.trim(),
+              office: trOffice.trim(),
+              nid: trNid.trim(),
+              operation_code: trOpCode.replace(/\D/g, '').slice(0, 7),
+            },
+          });
           setPayConfig((prev) => prev ?? { enabled: true, sandbox: session.sandbox });
           setPendingTranId(session.tran_id);
           setGatewayUrl(session.gateway_url);
@@ -420,15 +437,28 @@ export default function SalaryOn2026Screen() {
   async function finishTr(bill: SalaryBillPaymentDto, paymentTranId?: string) {
     if (!trDraft) return;
     try {
-      await apiFetch('/salary/bills', {
-        method: 'POST',
-        body: JSON.stringify({ ...bill, ...(paymentTranId ? { payment_tran_id: paymentTranId } : {}) }),
-      });
+      if (consumedPendingPdf.current !== billKey(bill)) {
+        try {
+          await apiFetch('/salary/bills', {
+            method: 'POST',
+            body: JSON.stringify({ ...bill, ...(paymentTranId ? { payment_tran_id: paymentTranId } : {}) }),
+          });
+        } catch (err) {
+          if (!(paymentTranId && err instanceof Error && /not found/i.test(err.message))) throw err;
+          setPaidBill(null);
+          await apiFetch('/salary/bills', {
+            method: 'POST',
+            body: JSON.stringify(bill),
+          });
+        }
+        consumedPendingPdf.current = billKey(bill);
+      }
       await shareSalaryTrForm({
         formNo: trDraft.formNo,
         result: trDraft.result,
         hraArea,
         stamp: trDraft.stamp,
+        tranId: paymentTranId,
         info: {
           employee: trName.trim(),
           designation: trPost.trim(),
@@ -437,6 +467,8 @@ export default function SalaryOn2026Screen() {
           operationCode: trOpCode.replace(/\D/g, '').slice(0, 7),
         },
       });
+      consumedPendingPdf.current = null;
+      if (paymentTranId) setPaidBill(null);
       if (trOpCode.replace(/\D/g, '')) {
         try {
           await apiFetch('/salary/office/operation-code', {

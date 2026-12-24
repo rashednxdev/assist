@@ -45,18 +45,23 @@ const SALARY_KIND_LABEL: Record<string, string> = {
 };
 
 /** A pending transaction is re-checked with SSLCommerz at most this often. */
-const RECHECK_MS = 15_000;
+const RECHECK_MS = 2_500;
 
 function dhakaStamp(now = new Date()): string {
   return new Date(now.getTime() + 6 * 3600_000).toISOString().slice(2, 10).replace(/-/g, '');
 }
 
 function newTranId(): string {
-  return `PA${dhakaStamp()}${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+  // SSLCommerz accepts at most 30 characters. 8 random bytes keep consecutive attempts unique.
+  return `PA${dhakaStamp()}${crypto.randomBytes(8).toString('hex').toUpperCase()}`;
 }
 
 function newInvoiceNo(): string {
-  return `INV${dhakaStamp()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  return `INV${dhakaStamp()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+}
+
+function isDuplicateKey(err: unknown): boolean {
+  return Boolean(err && typeof err === 'object' && 'code' in err && (err as { code?: number }).code === 11000);
 }
 
 function str(v: unknown): string | null {
@@ -154,6 +159,7 @@ export function toTransactionRecord(
     created_at: t.created_at.toISOString(),
     validated_at: t.validated_at?.toISOString() ?? null,
     salary_bill: t.salary_bill ?? null,
+    consumed_at: t.consumed_at?.toISOString() ?? null,
     staff_employees: t.staff_employees ?? null,
     bill_credits: t.bill_credits ?? null,
     order_ids: t.order_ids.map(String),
@@ -275,24 +281,33 @@ export async function initiateSslcommerz(user: AuthUser, body: unknown): Promise
   const owner = await User.findById(user.id).select('full_name_en phone email').lean();
   if (!owner) throw notFound('User not found');
 
-  const tran = await PaymentTransaction.create({
-    tran_id: newTranId(),
-    invoice_no: newInvoiceNo(),
-    user_id: new mongoose.Types.ObjectId(user.id),
-    service_type: prepared.service_type,
-    reference_id: prepared.reference_id,
-    description: prepared.description,
-    amount,
-    currency: 'BDT',
-    status: 'PENDING',
-    sandbox: !sslcommerzIsLive(),
-    client: dto.client,
-    return_path: dto.return_path ?? null,
-    order_ids: prepared.order_ids,
-    salary_bill: prepared.salary_bill,
-    staff_employees: prepared.staff_employees,
-    bill_credits: prepared.bill_credits,
-  });
+  let tran: IPaymentTransaction | null = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      tran = await PaymentTransaction.create({
+        tran_id: newTranId(),
+        invoice_no: newInvoiceNo(),
+        user_id: new mongoose.Types.ObjectId(user.id),
+        service_type: prepared.service_type,
+        reference_id: prepared.reference_id,
+        description: prepared.description,
+        amount,
+        currency: 'BDT',
+        status: 'PENDING',
+        sandbox: !sslcommerzIsLive(),
+        client: dto.client,
+        return_path: dto.return_path ?? null,
+        order_ids: prepared.order_ids,
+        salary_bill: prepared.salary_bill,
+        staff_employees: prepared.staff_employees,
+        bill_credits: prepared.bill_credits,
+      });
+      break;
+    } catch (err) {
+      if (!isDuplicateKey(err) || attempt === 3) throw err;
+    }
+  }
+  if (!tran) throw badRequest('Could not start a unique payment. Try again.');
 
   let session: GatewayPayload;
   try {

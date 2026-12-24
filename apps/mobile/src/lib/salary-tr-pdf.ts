@@ -168,10 +168,12 @@ export async function shareSalaryTrForm(params: {
   hraArea: HraArea;
   stamp: number;
   info: TrPrintInfo;
+  tranId?: string;
 }): Promise<void> {
   const html = buildHtml({ ...params, fontBase64: await fontBase64() });
   const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 });
-  const filename = `TR-Form-${params.formNo}-${params.info.employee.replace(/[^\w.\-]+/g, '_').slice(0, 24) || 'arrears'}.pdf`;
+  const stamp = (params.tranId || String(Date.now())).replace(/[^\w.\-]+/g, '').slice(-18);
+  const filename = `TR-Form-${params.formNo}-${params.info.employee.replace(/[^\w.\-]+/g, '_').slice(0, 24) || 'arrears'}-${stamp}.pdf`;
   const dir = FileSystem.cacheDirectory ?? FileSystem.documentDirectory;
   if (!dir) throw new ApiError('Storage is not available on this device');
   const dest = `${dir}${filename}`;

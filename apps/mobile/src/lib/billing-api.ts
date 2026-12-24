@@ -91,7 +91,7 @@ export async function fetchPaymentTransaction(tranId: string): Promise<PaymentTr
 }
 
 /** Polls until the gateway payment settles; the server re-checks SSLCommerz while it is pending. */
-export async function waitForPayment(tranId: string, attempts = 6): Promise<PaymentTransactionRecord | null> {
+export async function waitForPayment(tranId: string, attempts = 12): Promise<PaymentTransactionRecord | null> {
   for (let i = 0; i < attempts; i++) {
     try {
       const tran = await fetchPaymentTransaction(tranId);

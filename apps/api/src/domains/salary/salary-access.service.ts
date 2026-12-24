@@ -313,9 +313,47 @@ export async function requestBills(user: AuthUser, dto: RequestSalaryBillsDto): 
  * Uses one approved bill, or a free single T.R. Form for a T.R. Form download when no
  * approved bill is left; admins are unlimited but still logged.
  */
+function usageRestoreFields(dto: ConsumeSalaryBillDto) {
+  return {
+    ...(dto.stamp_duty != null ? { stamp_duty: dto.stamp_duty } : {}),
+    ...(dto.housing_status ? { housing_status: dto.housing_status } : {}),
+    ...(dto.hra_area ? { hra_area: dto.hra_area } : {}),
+    ...(dto.substantive_grade !== undefined ? { substantive_grade: dto.substantive_grade } : {}),
+    ...(dto.joining_date ? { joining_date: dto.joining_date } : {}),
+    ...(dto.employee ? { employee: dto.employee } : {}),
+    ...(dto.designation ? { designation: dto.designation } : {}),
+    ...(dto.office ? { office: dto.office } : {}),
+    ...(dto.nid ? { nid: dto.nid } : {}),
+    ...(dto.operation_code ? { operation_code: dto.operation_code } : {}),
+  };
+}
+
+function sameBill(
+  saved: { kind: string; grade: number; old_pay: number; months: readonly string[] },
+  dto: ConsumeSalaryBillDto,
+): boolean {
+  return (
+    saved.kind === dto.kind &&
+    saved.grade === dto.grade &&
+    saved.old_pay === dto.old_pay &&
+    sameMonths(saved.months, dto.months)
+  );
+}
+
 export async function consumeBill(user: AuthUser, dto: ConsumeSalaryBillDto): Promise<SalaryBillAccessRecord> {
   if (user.status !== 'active') throw forbidden('Account is not active');
-  if (dto.payment_tran_id) return consumePaidBill(user, dto, dto.payment_tran_id);
+  let paymentError: unknown = null;
+  if (dto.payment_tran_id) {
+    try {
+      return await consumePaidBill(user, dto, dto.payment_tran_id);
+    } catch (err) {
+      // A leftover or unfinished payment id must not block an approved or prepaid download.
+      const stalePayment =
+        err instanceof AppError && (err.statusCode === 404 || err.code === 'PAYMENT_REQUIRED');
+      if (!stalePayment) throw err;
+      paymentError = err;
+    }
+  }
   const now = new Date();
   let free = false;
   if (!isPlatformAdmin(user)) {
@@ -339,6 +377,7 @@ export async function consumeBill(user: AuthUser, dto: ConsumeSalaryBillDto): Pr
         );
     free = !paidSlot && !approved && isTrForm && (await claimSalaryFreeTrForm(user.id));
     if (!paidSlot && !approved && !free) {
+      if (paymentError) throw paymentError;
       throw new AppError(
         402,
         SALARY_BILL_PAYMENT_CODE,
@@ -354,6 +393,8 @@ export async function consumeBill(user: AuthUser, dto: ConsumeSalaryBillDto): Pr
     months: dto.months,
     net_total: dto.net_total,
     free,
+    source: free ? 'free' : isPlatformAdmin(user) ? 'admin' : 'approved',
+    ...usageRestoreFields(dto),
     created_at: now,
   });
   if (!isPlatformAdmin(user)) {
@@ -372,8 +413,9 @@ function sameMonths(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /**
- * A download covered by a validated SSLCommerz payment for this exact bill. Downloading the same paid
- * bill again is allowed; only the first download is logged as usage.
+ * A download covered by a validated SSLCommerz payment for this exact bill.
+ * Each payment covers one download. A later download needs another payment or an approved bill.
+ * The same payment can be posted again only to finish the PDF after that payment was already consumed.
  */
 async function consumePaidBill(user: AuthUser, dto: ConsumeSalaryBillDto, tranId: string): Promise<SalaryBillAccessRecord> {
   const tran = await PaymentTransaction.findOne({ tran_id: tranId });
@@ -382,13 +424,7 @@ async function consumePaidBill(user: AuthUser, dto: ConsumeSalaryBillDto, tranId
     throw new AppError(402, 'PAYMENT_REQUIRED', 'This payment is not complete yet.');
   }
   const paid = tran.salary_bill;
-  if (
-    !paid ||
-    paid.kind !== dto.kind ||
-    paid.grade !== dto.grade ||
-    paid.old_pay !== dto.old_pay ||
-    !sameMonths(paid.months, dto.months)
-  ) {
+  if (!paid || !sameBill(paid, dto)) {
     throw badRequest('This payment was for a different bill. Choose the same grade, basic and months to download it again.');
   }
   const now = new Date();
@@ -405,7 +441,9 @@ async function consumePaidBill(user: AuthUser, dto: ConsumeSalaryBillDto, tranId
       months: dto.months,
       net_total: dto.net_total,
       free: false,
+      source: 'paid',
       payment_tran_id: tran.tran_id,
+      ...usageRestoreFields(dto),
       created_at: now,
     });
     await SalaryCalcUsage.updateOne({ user_id: user.id, unprinted: { $gt: 0 } }, { $inc: { unprinted: -1 } });
@@ -1177,7 +1215,33 @@ export async function myPrintReport(user: AuthUser, query: unknown): Promise<Sal
 export async function listBillUsage(userId: string, limit = 30): Promise<SalaryBillUsageRecord[]> {
   if (!mongoose.isValidObjectId(userId)) return [];
   const docs = await SalaryBillUsage.find({ user_id: userId }).sort({ created_at: -1 }).limit(limit);
-  return docs.map((d) => ({
+  return docs.map(toUsageRecord);
+}
+
+function toUsageRecord(d: {
+  _id: unknown;
+  kind: SalaryBillUsageRecord['kind'];
+  grade: number;
+  old_pay: number;
+  months: string[];
+  net_total: number;
+  created_at: Date;
+  free?: boolean;
+  source?: SalaryBillUsageRecord['source'];
+  payment_tran_id?: string | null;
+  stamp_duty?: number;
+  housing_status?: SalaryBillUsageRecord['housing_status'];
+  hra_area?: SalaryBillUsageRecord['hra_area'];
+  substantive_grade?: number | null;
+  joining_date?: string;
+  employee?: string;
+  designation?: string;
+  office?: string;
+  nid?: string;
+  operation_code?: string;
+}): SalaryBillUsageRecord {
+  const source = d.source ?? (d.payment_tran_id ? 'paid' : d.free ? 'free' : 'approved');
+  return {
     id: String(d._id),
     kind: d.kind,
     grade: d.grade,
@@ -1185,5 +1249,65 @@ export async function listBillUsage(userId: string, limit = 30): Promise<SalaryB
     months: d.months,
     net_total: d.net_total,
     created_at: d.created_at.toISOString(),
-  }));
+    source,
+    payment_tran_id: d.payment_tran_id ?? null,
+    ...(d.stamp_duty != null ? { stamp_duty: d.stamp_duty } : {}),
+    ...(d.housing_status ? { housing_status: d.housing_status } : {}),
+    ...(d.hra_area ? { hra_area: d.hra_area } : {}),
+    ...(d.substantive_grade !== undefined ? { substantive_grade: d.substantive_grade } : {}),
+    ...(d.joining_date ? { joining_date: d.joining_date } : {}),
+    ...(d.employee ? { employee: d.employee } : {}),
+    ...(d.designation ? { designation: d.designation } : {}),
+    ...(d.office ? { office: d.office } : {}),
+    ...(d.nid ? { nid: d.nid } : {}),
+    ...(d.operation_code ? { operation_code: d.operation_code } : {}),
+  };
+}
+
+/** The signed-in user's own arrear-bill downloads, paid or approved. */
+export async function listMyBillDownloads(userId: string, limit = 50): Promise<SalaryBillUsageRecord[]> {
+  const docs = await SalaryBillUsage.find({
+    user_id: userId,
+    kind: { $in: ['tr_form_13', 'tr_form_15', 'arrears_pdf'] },
+  })
+    .sort({ created_at: -1 })
+    .limit(limit);
+  const rows = docs.map(toUsageRecord);
+  const usedTranIds = new Set(rows.map((row) => row.payment_tran_id).filter((id): id is string => Boolean(id)));
+  const unpaid = await PaymentTransaction.find({
+    user_id: userId,
+    service_type: 'ARREAR_BILL',
+    status: 'VALID',
+    consumed_at: null,
+    tran_id: { $nin: [...usedTranIds] },
+  })
+    .sort({ validated_at: -1, created_at: -1 })
+    .limit(limit);
+  const pending: SalaryBillUsageRecord[] = [];
+  for (const tran of unpaid) {
+    const bill = tran.salary_bill;
+    if (!bill) continue;
+    pending.push({
+      id: `pay-${tran.tran_id}`,
+      kind: bill.kind,
+      grade: bill.grade,
+      old_pay: bill.old_pay,
+      months: bill.months,
+      net_total: bill.net_total,
+      created_at: (tran.validated_at ?? tran.created_at).toISOString(),
+      source: 'paid',
+      payment_tran_id: tran.tran_id,
+      ...(bill.stamp_duty != null ? { stamp_duty: bill.stamp_duty } : {}),
+      ...(bill.housing_status ? { housing_status: bill.housing_status } : {}),
+      ...(bill.hra_area ? { hra_area: bill.hra_area } : {}),
+      ...(bill.substantive_grade !== undefined ? { substantive_grade: bill.substantive_grade } : {}),
+      ...(bill.joining_date ? { joining_date: bill.joining_date } : {}),
+      ...(bill.employee ? { employee: bill.employee } : {}),
+      ...(bill.designation ? { designation: bill.designation } : {}),
+      ...(bill.office ? { office: bill.office } : {}),
+      ...(bill.nid ? { nid: bill.nid } : {}),
+      ...(bill.operation_code ? { operation_code: bill.operation_code } : {}),
+    });
+  }
+  return [...pending, ...rows].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit);
 }

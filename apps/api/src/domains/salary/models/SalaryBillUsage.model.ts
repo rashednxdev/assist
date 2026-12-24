@@ -12,6 +12,17 @@ export interface ISalaryBillUsage extends Document {
   free?: boolean;
   /** SSLCommerz transaction that paid for this download. */
   payment_tran_id?: string | null;
+  source?: 'paid' | 'approved' | 'free' | 'admin';
+  stamp_duty?: number;
+  housing_status?: 'hra_eligible' | 'govt_accommodation';
+  hra_area?: 'dhaka' | 'major_city' | 'other';
+  substantive_grade?: number | null;
+  joining_date?: string;
+  employee?: string;
+  designation?: string;
+  office?: string;
+  nid?: string;
+  operation_code?: string;
   created_at: Date;
 }
 
@@ -25,6 +36,17 @@ const schema = new Schema<ISalaryBillUsage>(
     net_total: { type: Number, required: true },
     free: { type: Boolean, default: false },
     payment_tran_id: { type: String, default: null },
+    source: { type: String, enum: ['paid', 'approved', 'free', 'admin'] },
+    stamp_duty: { type: Number },
+    housing_status: { type: String, enum: ['hra_eligible', 'govt_accommodation'] },
+    hra_area: { type: String, enum: ['dhaka', 'major_city', 'other'] },
+    substantive_grade: { type: Number, default: null },
+    joining_date: { type: String },
+    employee: { type: String },
+    designation: { type: String },
+    office: { type: String },
+    nid: { type: String },
+    operation_code: { type: String },
     created_at: { type: Date, default: Date.now },
   },
   { timestamps: false },

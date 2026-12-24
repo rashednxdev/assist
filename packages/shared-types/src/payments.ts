@@ -66,6 +66,16 @@ export const salaryBillPaymentSchema = z.object({
   months: z.array(z.string().regex(/^\d{4}-\d{2}$/)).min(1).max(60),
   net_total: z.number().finite(),
   stamp_duty: z.number().min(0).max(100).optional(),
+  /** Calculator and print fields kept so this payment can rebuild its own PDF later. */
+  housing_status: z.enum(['hra_eligible', 'govt_accommodation']).optional(),
+  hra_area: z.enum(['dhaka', 'major_city', 'other']).optional(),
+  substantive_grade: z.number().int().min(1).max(20).nullable().optional(),
+  joining_date: z.string().trim().max(10).optional(),
+  employee: z.string().trim().max(120).optional(),
+  designation: z.string().trim().max(120).optional(),
+  office: z.string().trim().max(200).optional(),
+  nid: z.string().trim().max(20).optional(),
+  operation_code: z.string().trim().max(7).optional(),
 });
 export type SalaryBillPaymentDto = z.infer<typeof salaryBillPaymentSchema>;
 
@@ -160,6 +170,8 @@ export interface PaymentTransactionRecord {
   validated_at: string | null;
   /** Salary bill inputs for ARREAR_BILL payments. */
   salary_bill: SalaryBillPaymentDto | null;
+  /** First time this paid bill was downloaded. Later downloads of the same payment stay allowed. */
+  consumed_at: string | null;
   /** Staff bill employee places bought by a STAFF_ARREAR_BILL payment. */
   staff_employees: number | null;
   /** General arrear download credits bought by an ARREAR_BILL_PACK payment. */

@@ -71,6 +71,7 @@ paymentsRouter.get(
   '/my',
   authenticate,
   asyncHandler(async (req: AuthRequest, res: Response) => {
+    res.set('Cache-Control', 'private, no-store');
     res.json({ data: await listMyTransactions(authUser(req)) });
   }),
 );
@@ -79,7 +80,9 @@ paymentsRouter.get(
   '/transactions/:tranId',
   authenticate,
   asyncHandler(async (req: AuthRequest, res: Response) => {
+    res.set('Cache-Control', 'private, no-store');
     res.json({ data: await getTransactionForUser(authUser(req), String(req.params.tranId)) });
+
   }),
 );
 

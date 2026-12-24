@@ -14,6 +14,7 @@ import {
   adminPrintReportHandler,
   adminUserPrintReportHandler,
   myPrintReportHandler,
+  listMyBillDownloadsHandler,
   searchBillPassingOfficesHandler,
   setMyAccountingOfficeHandler,
   saveMyBillOfficeNameHandler,
@@ -128,6 +129,7 @@ salaryRouter.put('/office/bill-name', authenticate, publicLimit, asyncHandler(sa
 salaryRouter.put('/office/operation-code', authenticate, publicLimit, asyncHandler(saveMyOperationCodeHandler));
 salaryRouter.get('/access', authenticate, asyncHandler(getMyBillAccessHandler));
 salaryRouter.get('/my-downloads', authenticate, asyncHandler(myPrintReportHandler));
+salaryRouter.get('/bill-downloads', authenticate, asyncHandler(listMyBillDownloadsHandler));
 salaryRouter.post('/access/request', authenticate, publicLimit, asyncHandler(requestBillsHandler));
 salaryRouter.post('/bills', authenticate, publicLimit, asyncHandler(consumeBillHandler));
 salaryRouter.post('/arrears-calc', authenticate, publicLimit, asyncHandler(recordArrearsCalcHandler));

@@ -29,6 +29,7 @@ export async function apiFetch<T>(
     ...options,
     headers,
     credentials: 'include',
+    cache: 'no-store',
   });
 
   const json = await parseJsonResponse<{ error?: { message?: string; code?: string } } & T>(res);

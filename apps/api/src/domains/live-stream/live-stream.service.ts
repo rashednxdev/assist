@@ -801,7 +801,7 @@ export async function listHostingLiveStreams(
   const items = await LiveStream.find({
     is_active: true,
     host_user_id: user.id,
-    status: { $in: ['scheduled', 'live', 'paused', 'ended'] },
+    status: { $in: ['scheduled', 'live', 'paused'] },
     ...liveStreamPlatformFilter(opts?.video_platform),
   })
     .sort({ scheduled_at: -1 })
@@ -813,10 +813,12 @@ export async function listHostingLiveStreams(
     .filter(Boolean);
   const subjectName = await subjectNameMap(subjectIds);
 
-  const result: LiveStreamListItem[] = items.map((doc) => {
+  const result: LiveStreamListItem[] = items.flatMap((doc) => {
     const presentations = serializePresentations(doc);
     const slides = flattenLiveStreamSlides({ presentations });
     const previous = isPreviousClass(doc);
+    // Host desk lists only this user's coming classes: live, paused, or still upcoming.
+    if (previous && doc.status !== 'live' && doc.status !== 'paused') return [];
     const examSubjectId = doc.exam_subject_id ? String(doc.exam_subject_id) : undefined;
     return {
       id: String(doc._id),

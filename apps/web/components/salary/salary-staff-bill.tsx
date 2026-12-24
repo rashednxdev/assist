@@ -1221,7 +1221,7 @@ export function SalaryStaffBill({
               })}
             </div>
           ) : null}
-          {activeOfficeRec && unlimited ? (
+          {activeOfficeRec ? (
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" variant="outline" className="gap-1" onClick={() => setOfficeEdit({ editing: activeOfficeRec })}>
                 <Pencil className="h-3.5 w-3.5" />
@@ -1230,7 +1230,6 @@ export function SalaryStaffBill({
             </div>
           ) : null}
           <p className="text-xs text-amber-900">{t.staffOfficesHint}</p>
-          {unlimited ? null : <p className="text-xs font-semibold text-[#b71c1c]">{t.staffOfficeAdminOnly}</p>}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">

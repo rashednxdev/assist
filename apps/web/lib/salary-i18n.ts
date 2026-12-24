@@ -602,7 +602,7 @@ const salaryEn = {
   staffConsolClear: 'Clear',
   staffConsolNeedOne: 'Check at least one office with employees.',
   staffOfficeSpellConfirm: (name: string) =>
-    `Is the spelling of this office name correct?\n\n"${name}"\n\nOnce saved, the office name cannot be removed or changed (except by the admin).`,
+    `Is the spelling of this office name correct?\n\n"${name}"\n\nYou can rename it later if the spelling is wrong.`,
   staffOfficeHint: 'Printed on the form and on every attachment.',
   staffNameRequired: 'Enter the employee name.',
   staffPostRequired: 'Enter the post.',
@@ -618,7 +618,7 @@ const salaryEn = {
   staffOfficeRenameTitle: 'Rename office',
   staffOfficeAddHint: 'Type the full office name as it should print on the T.R. Form 15 and attachments.',
   staffOfficeNameRequired: 'Enter the full office name.',
-  staffOfficeAdminOnly: 'An office name cannot be removed or changed after it is added. To change it, contact the admin.',
+  staffOfficeAdminOnly: 'Use Rename office to correct the office name on this staff bill.',
   staffConfirmTitle: 'Is every employee’s information correct?',
   staffConfirmHint:
     'Check each name, post, NID, grade, basic pay, housing and joining date. If anything is wrong, edit it before printing.',
@@ -1218,7 +1218,7 @@ const salaryBn: SalaryCopy = {
   staffConsolClear: salaryEn.staffConsolClear,
   staffConsolNeedOne: 'কমপক্ষে একটি কর্মচারীসহ অফিস টিক দিন।',
   staffOfficeSpellConfirm: (name) =>
-    `অফিসের নামের বানান কি সঠিক?\n\n"${name}"\n\nসংরক্ষণের পর অফিসের নাম সরানো বা পরিবর্তন করা যাবে না (শুধু অ্যাডমিন পারেন)।`,
+    `অফিসের নামের বানান কি সঠিক?\n\n"${name}"\n\nবানান ভুল হলে পরে নাম পরিবর্তন করতে পারবেন।`,
   staffOfficeHint: 'ফর্মে ও প্রতিটি সংযুক্তিতে ছাপা হবে।',
   staffNameRequired: 'কর্মচারীর নাম লিখুন।',
   staffPostRequired: 'পদবি লিখুন।',
@@ -1234,7 +1234,7 @@ const salaryBn: SalaryCopy = {
   staffOfficeRenameTitle: 'অফিসের নাম পরিবর্তন',
   staffOfficeAddHint: 'টি.আর. ফরম ১৫ ও সংযুক্তিতে যেভাবে ছাপা হবে সেভাবে অফিসের পূর্ণ নাম লিখুন।',
   staffOfficeNameRequired: 'অফিসের পূর্ণ নাম লিখুন।',
-  staffOfficeAdminOnly: 'অফিস যোগ করার পর এর নাম সরানো বা পরিবর্তন করা যাবে না। পরিবর্তনের জন্য অ্যাডমিনের সাথে যোগাযোগ করুন।',
+  staffOfficeAdminOnly: 'এই স্টাফ বিলের অফিসের নাম ঠিক করতে অফিসের নাম পরিবর্তন ব্যবহার করুন।',
   staffConfirmTitle: 'সকল কর্মচারীর তথ্য সঠিক আছে কি?',
   staffConfirmHint:
     'প্রত্যেকের নাম, পদবি, এনআইডি, গ্রেড, মূল বেতন, বাসস্থান ও যোগদানের তারিখ মিলিয়ে নিন। কোনো ভুল থাকলে প্রিন্টের আগে সংশোধন করুন।',

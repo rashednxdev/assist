@@ -41,15 +41,16 @@ export default function LiveHostingPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const { active, previous } = useMemo(() => {
-    const act: HostingRow[] = [];
-    const prev: HostingRow[] = [];
-    for (const item of items) {
-      if (item.is_previous || item.status === 'ended' || item.status === 'cancelled') prev.push(item);
-      else act.push(item);
-    }
-    return { active: act, previous: prev };
-  }, [items]);
+  const active = useMemo(
+    () =>
+      items.filter(
+        (item) =>
+          item.status === 'live' ||
+          item.status === 'paused' ||
+          (item.status === 'scheduled' && !item.is_previous),
+      ),
+    [items],
+  );
 
   function HostCard({ item }: { item: HostingRow }) {
     return (
@@ -91,14 +92,11 @@ export default function LiveHostingPage() {
       />
       {error ? <Alert variant="error">{error}</Alert> : null}
       {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
-      {!loading && items.length === 0 ? (
+      {!loading && active.length === 0 ? (
         <Card>
           <CardContent className="flex items-start gap-3 pt-6 text-sm text-muted-foreground">
             <Video className="mt-0.5 h-5 w-5 shrink-0 text-slate-400" />
-            <p>
-              No classes assigned to you as host yet. An admin can set you as the session host from
-              Live class admin.
-            </p>
+            <p>No coming classes are assigned to you as host.</p>
           </CardContent>
         </Card>
       ) : null}
@@ -114,16 +112,6 @@ export default function LiveHostingPage() {
         </div>
       ) : null}
 
-      {previous.length > 0 ? (
-        <div className="space-y-3">
-          <h2 className="text-xs font-bold uppercase tracking-wide text-slate-500">Previous</h2>
-          <div className="grid gap-3">
-            {previous.map((item) => (
-              <HostCard key={item.id} item={item} />
-            ))}
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

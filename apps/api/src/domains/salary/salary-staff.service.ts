@@ -13,7 +13,6 @@ import { badRequest, forbidden, notFound } from '../../shared/errors/AppError.js
 import { SalaryStaff, type ISalaryStaff } from './models/SalaryStaff.model.js';
 import { SalaryStaffOffice, type ISalaryStaffOffice } from './models/SalaryStaffOffice.model.js';
 import { claimBillForStaffAdd, recordStaffCalc } from './salary-access.service.js';
-import { isPlatformAdmin } from './salary-office.service.js';
 
 function toRecord(doc: ISalaryStaff): SalaryStaffRecord {
   const ex = doc.exceptional;
@@ -158,13 +157,12 @@ export async function createMyStaffOffice(userId: string, dto: SalaryStaffOffice
   return toOfficeRecord(doc);
 }
 
-/** Once added, only an admin can rename a staff bill office. */
+/** The staff-bill owner can correct the office name printed on that bill. */
 export async function updateMyStaffOffice(
   user: AuthUser,
   officeId: string,
   dto: SalaryStaffOfficeDto,
 ): Promise<SalaryStaffOfficeRecord> {
-  if (!isPlatformAdmin(user)) throw forbidden('To change the office name, contact the admin.');
   if (!mongoose.isValidObjectId(officeId)) throw notFound('Office not found');
   const doc = await SalaryStaffOffice.findOneAndUpdate(
     { _id: officeId, user_id: user.id },

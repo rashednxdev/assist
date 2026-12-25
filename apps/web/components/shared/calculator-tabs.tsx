@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import { Calculator } from 'lucide-react';
 
-export type CalculatorTabId = 'salary' | 'pension' | 'joining';
+export type CalculatorTabId = 'salary' | 'arrear-bill' | 'pension' | 'joining';
 
 const TABS: Array<{ id: CalculatorTabId; label: string; href: string }> = [
   { id: 'salary', label: 'বেতন ও বকেয়া বিল', href: '/salary' },
+  { id: 'arrear-bill', label: 'বকেয়া / অতিরিক্ত বিল', href: '/salary/arrear-bill' },
   { id: 'pension', label: 'পেনশন ও গ্র্যাচুইটি', href: '/pension' },
   { id: 'joining', label: 'যোগদানকাল', href: '/joining-period' },
 ];

@@ -137,7 +137,12 @@ function loadPdfLibs(): Promise<PdfLibs> {
  * Renders `root` as it appears on screen onto A4 portrait sheets (sliced when taller than a sheet) and
  * downloads it. Elements marked `data-pdf-exclude` or `print:hidden` are left out.
  */
-export async function downloadElementPdf(root: HTMLElement, fileName: string): Promise<void> {
+export async function downloadElementPdf(
+  root: HTMLElement,
+  fileName: string,
+  options?: { orientation?: 'portrait' | 'landscape' },
+): Promise<void> {
+  const orientation = options?.orientation ?? 'portrait';
   const [{ toJpeg, getFontEmbedCSS }, { jsPDF }] = await loadPdfLibs();
   if (document.fonts.status !== 'loaded') await document.fonts.ready;
   const fontEmbedCSS = (await embeddedNikoshCss()) || (await getFontEmbedCSS(root).catch(() => ''));
@@ -152,13 +157,15 @@ export async function downloadElementPdf(root: HTMLElement, fileName: string): P
       !(node.hasAttribute('data-pdf-exclude') || node.classList.contains('print:hidden')),
   });
   const img = await loadImage(dataUrl);
-  const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
-  const w = A4_W - ELEMENT_PDF_MARGIN * 2;
-  const pageH = A4_H - ELEMENT_PDF_MARGIN * 2;
+  const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation, compress: true });
+  const pageW = orientation === 'landscape' ? A4_H : A4_W;
+  const pageHFull = orientation === 'landscape' ? A4_W : A4_H;
+  const w = pageW - ELEMENT_PDF_MARGIN * 2;
+  const pageH = pageHFull - ELEMENT_PDF_MARGIN * 2;
   const height = (img.height * w) / img.width;
   const pxPerMm = img.width / w;
   for (let offset = 0, first = true; offset < height - 1; offset += pageH, first = false) {
-    if (!first) pdf.addPage('a4', 'portrait');
+    if (!first) pdf.addPage('a4', orientation);
     const sliceH = Math.min(pageH, height - offset);
     const canvas = document.createElement('canvas');
     canvas.width = img.width;

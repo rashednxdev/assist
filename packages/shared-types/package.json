@@ -15,7 +15,7 @@
     "build": "tsc",
     "dev": "tsc --watch",
     "typecheck": "tsc --noEmit",
-    "test": "tsc && node --test dist/form-21-calc.test.js"
+    "test": "tsc && node --test dist/form-21-calc.test.js dist/arrear-bill.test.js"
   },
   "dependencies": {
     "@ibas/shared-constants": "workspace:*",

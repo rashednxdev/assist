@@ -1,0 +1,239 @@
+.arrear-bill-sheet {
+  font-family: 'Nikosh', 'Noto Sans Bengali', serif;
+  color: #000;
+  background: #fff;
+}
+
+.arrear-bill-editor .arrear-cell {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  margin: 0;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 30px;
+  text-align: center;
+  outline: none;
+}
+
+.arrear-bill-editor .arrear-cell:focus {
+  border-color: #1566b8;
+  box-shadow: 0 0 0 2px rgb(21 102 184 / 0.18);
+  background: #fff;
+}
+
+.arrear-bill-editor select.arrear-cell {
+  cursor: pointer;
+  background-color: #fff;
+}
+
+.arrear-bill-editor .arrear-add,
+.arrear-bill-editor .arrear-del,
+.arrear-bill-editor .arrear-hra {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.55rem;
+  height: 1.55rem;
+  margin: 0;
+  padding: 0 4px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.arrear-bill-editor .arrear-add {
+  border: 1px dashed #94a3b8;
+  background: #f8fafc;
+  color: #0a2f5b;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.arrear-bill-editor .arrear-add:hover {
+  border-color: #1566b8;
+  background: #eef6fc;
+}
+
+.arrear-bill-editor .arrear-del {
+  border: 1px solid transparent;
+  background: transparent;
+  color: #b91c1c;
+}
+
+.arrear-bill-editor .arrear-del:hover {
+  border-color: #fca5a5;
+  background: #fef2f2;
+}
+
+.arrear-bill-editor th:nth-last-child(-n + 2),
+.arrear-bill-editor td:nth-last-child(-n + 2) {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: #fff;
+}
+
+.arrear-bill-editor th:nth-last-child(2),
+.arrear-bill-editor td:nth-last-child(2) {
+  right: 2.1rem;
+}
+
+.arrear-bill-editor tbody tr.bg-amber-50\/70 td:nth-last-child(-n + 2) {
+  background: #fffbeb;
+}
+
+.arrear-bill-editor tbody tr.arrear-recheck td {
+  background: #fef3c7;
+}
+
+.arrear-bill-editor tbody tr.arrear-recheck td:nth-last-child(-n + 2) {
+  background: #fef3c7;
+}
+
+.arrear-bill-editor .arrear-hra {
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #0a2f5b;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.arrear-bill-print-preview {
+  overflow-x: auto;
+  border: 1px solid #d7e4ee;
+  background: #e8eef5;
+  padding: 16px;
+}
+
+.arrear-bill-sheet-page {
+  box-sizing: border-box;
+  width: 297mm;
+  min-height: 210mm;
+  margin: 0 auto;
+  padding: 10mm 8mm;
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(15 23 42 / 0.08);
+}
+
+.arrear-bill-sheet-page h2,
+.arrear-bill-sheet-page p {
+  margin: 0;
+}
+
+.arrear-bill-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.arrear-bill-meta {
+  font-size: 13pt;
+  line-height: 1.45;
+}
+
+.arrear-bill-nid {
+  margin: 0;
+  font-size: 13pt;
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.arrear-bill-sheet-page table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 8.5pt;
+  line-height: 1.2;
+}
+
+.arrear-bill-sheet-page th,
+.arrear-bill-sheet-page td {
+  border: 1px solid #000;
+  padding: 3px 2px;
+  text-align: center;
+  vertical-align: middle;
+  font-weight: 400;
+}
+
+.arrear-bill-sheet-page th {
+  font-weight: 700;
+}
+
+.arrear-bill-sheet-page .arrear-num {
+  text-align: right;
+  padding-right: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.arrear-bill-sheet-page .arrear-period {
+  text-align: left;
+  padding-left: 4px;
+  white-space: nowrap;
+}
+
+.arrear-bill-sheet-page .arrear-total td {
+  font-weight: 700;
+}
+
+.arrear-bill-sheet-page .arrear-words td {
+  text-align: left;
+  padding: 6px 8px;
+  font-weight: 700;
+}
+
+.arrear-bill-sign {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 18mm;
+  font-size: 12pt;
+  line-height: 1.45;
+}
+
+.arrear-bill-sign > div {
+  min-width: 62mm;
+  text-align: center;
+}
+
+.arrear-bill-sign-line {
+  display: block;
+  width: 48mm;
+  margin: 0 auto 4px;
+  border-top: 1px solid #000;
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 7mm;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+  }
+
+  .arrear-bill-print-preview {
+    overflow: visible;
+    border: 0;
+    background: #fff;
+    padding: 0;
+  }
+
+  .arrear-bill-sheet-page {
+    width: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+  }
+}

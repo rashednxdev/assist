@@ -1562,6 +1562,13 @@ export default function SalaryOn2026Page() {
         <div className="flex flex-wrap items-center gap-2 print:hidden">
           <SalaryLocaleToggle value={locale} onChange={changeLocale} />
           <Link
+            href="/salary/arrear-bill"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#d7e4ee] bg-white px-4 py-2 text-xs font-semibold text-[#0a2f5b] hover:border-[#1566b8]"
+          >
+            <ReceiptText className="h-4 w-4 text-[#1566b8]" />
+            {locale === 'bn' ? 'বকেয়া / অতিরিক্ত বিল' : 'Arrear / recovery bill'}
+          </Link>
+          <Link
             href="/salary/questions"
             className="inline-flex items-center gap-1.5 rounded-xl border border-[#d7e4ee] bg-white px-4 py-2 text-xs font-semibold text-[#0a2f5b] hover:border-[#1566b8]"
           >

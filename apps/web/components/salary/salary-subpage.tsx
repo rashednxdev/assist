@@ -27,7 +27,7 @@ export function SalarySubpage({
 
   return (
     <div lang={locale} className="space-y-6 text-slate-900">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <Link
           href="/salary"
           className="inline-flex items-center gap-1.5 rounded-xl border border-[#d7e4ee] bg-white px-4 py-2 text-xs font-semibold text-[#0a2f5b] hover:border-[#1566b8]"
